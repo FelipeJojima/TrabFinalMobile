@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Build de debug: permite HTTP para falar com a API local (emulador em 10.0.2.2 ou IP da rede).
+  Este arquivo substitui o de src/main apenas no build de debug.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

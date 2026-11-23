@@ -1,0 +1,38 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: quiz-api
+  profiles:
+    # Sem perfil informado, usa "dev" (segredo de desenvolvimento em application-dev.yml).
+    # Em produção: SPRING_PROFILES_ACTIVE=prod e JWT_SECRET definidos; sem o segredo a API não sobe.
+    default: dev
+  datasource:
+    # Sem variáveis de ambiente usa H2 em memória; no Docker usa PostgreSQL.
+    url: ${DB_URL:jdbc:h2:mem:quizdb;DB_CLOSE_DELAY=-1}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+
+app:
+  jwt:
+    # Sem valor padrão de propósito: fora do perfil dev, JWT_SECRET é obrigatório.
+    secret: ${JWT_SECRET:}
+    validade-horas: 12
+  opentdb:
+    url: https://opentdb.com/api.php
+  seed:
+    # Cria o usuário demo@quiz.com com senha conhecida: ligado apenas no perfil dev.
+    enabled: false
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method

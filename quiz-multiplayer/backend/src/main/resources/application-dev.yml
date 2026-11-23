@@ -1,0 +1,6 @@
+# Perfil de desenvolvimento (ativo por padrão). Não use em produção.
+app:
+  jwt:
+    secret: ${JWT_SECRET:segredo-apenas-para-desenvolvimento-local-0123456789}
+  seed:
+    enabled: true

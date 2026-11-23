@@ -1,0 +1,33 @@
+# Sobe a API e o PostgreSQL com um único comando:  docker compose up --build
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: quiz
+      POSTGRES_USER: quiz
+      POSTGRES_PASSWORD: quiz
+    # Sem mapeamento de porta: só a API acessa o banco, pela rede interna do Compose.
+    volumes:
+      - dados-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quiz -d quiz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/quiz
+      DB_USER: quiz
+      DB_PASSWORD: quiz
+      # Ambiente local: usa o perfil dev. Para produção, defina SPRING_PROFILES_ACTIVE=prod
+      # e JWT_SECRET (com 32+ caracteres) no ambiente, fora do repositório.
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  dados-postgres:
