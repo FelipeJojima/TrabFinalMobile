@@ -7,3 +7,10 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+
+# Libraries & dependencies
+lib/
+libs/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+*.aar

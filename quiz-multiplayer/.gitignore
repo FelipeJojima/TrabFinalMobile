@@ -1,3 +1,23 @@
 .DS_Store
 .idea/
 .vscode/
+**/.idea/
+**/.vscode/
+
+# Libraries, dependencies and build output
+lib/
+libs/
+**/lib/
+**/libs/
+target/
+build/
+.gradle/
+
+# JARs, AARs and compiled binaries
+*.jar
+!**/gradle-wrapper.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+*.aar
+*.war
+*.ear
+*.class
