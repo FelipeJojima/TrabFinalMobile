@@ -26,13 +26,6 @@ app:
     # Sem valor padrão de propósito: fora do perfil dev, JWT_SECRET é obrigatório.
     secret: ${JWT_SECRET:}
     validade-horas: 12
-  opentdb:
-    url: https://opentdb.com/api.php
   seed:
     # Cria o usuário demo@quiz.com com senha conhecida: ligado apenas no perfil dev.
     enabled: false
-
-springdoc:
-  swagger-ui:
-    path: /swagger-ui.html
-    operations-sorter: method

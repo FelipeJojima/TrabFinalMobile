@@ -9,10 +9,7 @@ import br.edu.quizmultiplayer.api.dto.sala.EntrarSalaRequest;
 import br.edu.quizmultiplayer.api.dto.sala.EntrarSalaResponse;
 import br.edu.quizmultiplayer.api.dto.sala.JogadorResumoResponse;
 import br.edu.quizmultiplayer.api.dto.sala.SalaCriadaResponse;
-import br.edu.quizmultiplayer.api.exception.AcessoNegadoException;
-import br.edu.quizmultiplayer.api.exception.ConflitoException;
-import br.edu.quizmultiplayer.api.exception.RecursoNaoEncontradoException;
-import br.edu.quizmultiplayer.api.exception.RegraNegocioException;
+import br.edu.quizmultiplayer.api.exception.NegocioException;
 import br.edu.quizmultiplayer.api.repository.JogadorRepository;
 import br.edu.quizmultiplayer.api.repository.QuizRepository;
 import br.edu.quizmultiplayer.api.repository.SalaRepository;
@@ -53,12 +50,12 @@ public class SalaService {
     @Transactional
     public SalaCriadaResponse criar(CriarSalaRequest request, Long usuarioId) {
         Quiz quiz = quizRepository.findById(request.quizId())
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Quiz não encontrado."));
+                .orElseThrow(() -> NegocioException.naoEncontrado("Quiz não encontrado."));
         if (!quiz.pertenceA(usuarioId)) {
-            throw new AcessoNegadoException("Você só pode abrir salas com os seus próprios quizzes.");
+            throw NegocioException.acessoNegado("Você só pode abrir salas com os seus próprios quizzes.");
         }
         if (quiz.getPerguntas().isEmpty()) {
-            throw new RegraNegocioException("O quiz precisa ter ao menos uma pergunta.");
+            throw NegocioException.regraViolada("O quiz precisa ter ao menos uma pergunta.");
         }
         Sala sala = new Sala(gerarCodigoUnico(), quiz, usuarioRepository.getReferenceById(usuarioId), Instant.now(clock));
         salaRepository.save(sala);
@@ -69,13 +66,13 @@ public class SalaService {
     public EntrarSalaResponse entrar(String codigo, EntrarSalaRequest request) {
         // O bloqueio impede que alguém entre no mesmo instante em que o anfitrião inicia a partida.
         Sala sala = salaRepository.buscarPorCodigoComBloqueio(GeradorCodigoSala.normalizar(codigo))
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Sala não encontrada. Confira o código."));
+                .orElseThrow(() -> NegocioException.naoEncontrado("Sala não encontrada. Confira o código."));
         if (sala.getStatus() != StatusSala.AGUARDANDO_JOGADORES) {
-            throw new ConflitoException("Esta partida já começou ou foi encerrada.");
+            throw NegocioException.conflito("Esta partida já começou ou foi encerrada.");
         }
         String apelido = request.apelido().trim();
         if (jogadorRepository.existsBySalaIdAndApelidoIgnoreCase(sala.getId(), apelido)) {
-            throw new ConflitoException("Já existe um jogador com esse apelido na sala.");
+            throw NegocioException.conflito("Já existe um jogador com esse apelido na sala.");
         }
         Jogador jogador = jogadorRepository.save(
                 new Jogador(sala, apelido, UUID.randomUUID().toString(), Instant.now(clock)));
@@ -85,7 +82,7 @@ public class SalaService {
     @Transactional(readOnly = true)
     public List<JogadorResumoResponse> ranking(String codigo) {
         Sala sala = salaRepository.findByCodigo(GeradorCodigoSala.normalizar(codigo))
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Sala não encontrada."));
+                .orElseThrow(() -> NegocioException.naoEncontrado("Sala não encontrada."));
         return assembler.ranking(sala);
     }
 

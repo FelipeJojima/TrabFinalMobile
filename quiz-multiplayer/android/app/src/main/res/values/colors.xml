@@ -1,0 +1,16 @@
+<resources>
+    <!-- Cada alternativa tem cor e letra próprias, para leitura rápida durante o jogo. -->
+    <color name="alternativa_a">#D63A4F</color>
+    <color name="alternativa_b">#2B6CC4</color>
+    <color name="alternativa_c">#C98A00</color>
+    <color name="alternativa_d">#2E8B3E</color>
+
+    <color name="acerto">#2E8B3E</color>
+    <color name="erro">#D63A4F</color>
+    <color name="neutro">#757575</color>
+    <color name="branco">#FFFFFF</color>
+
+    <color name="ouro">#D4A017</color>
+    <color name="prata">#9EA7AD</color>
+    <color name="bronze">#B0703C</color>
+</resources>

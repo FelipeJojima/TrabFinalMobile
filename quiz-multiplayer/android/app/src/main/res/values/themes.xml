@@ -1,3 +1,10 @@
 <resources>
-    <style name="Theme.QuizMultiplayer" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.QuizMultiplayer" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#4A2FBD</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#E5DEFF</item>
+        <item name="colorOnPrimaryContainer">#1A0063</item>
+        <item name="colorSecondary">#0F7B6C</item>
+        <item name="colorTertiary">#B4570C</item>
+    </style>
 </resources>

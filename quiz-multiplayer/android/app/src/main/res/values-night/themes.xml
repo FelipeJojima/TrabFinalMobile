@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.QuizMultiplayer" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#C9BEFF</item>
+        <item name="colorOnPrimary">#2A0D8F</item>
+        <item name="colorPrimaryContainer">#3B1FA6</item>
+        <item name="colorOnPrimaryContainer">#E5DEFF</item>
+        <item name="colorSecondary">#7ED8C8</item>
+        <item name="colorTertiary">#FFB68A</item>
+    </style>
+</resources>

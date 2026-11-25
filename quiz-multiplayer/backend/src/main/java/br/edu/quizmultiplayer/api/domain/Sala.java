@@ -1,6 +1,6 @@
 package br.edu.quizmultiplayer.api.domain;
 
-import br.edu.quizmultiplayer.api.exception.TransicaoInvalidaException;
+import br.edu.quizmultiplayer.api.exception.NegocioException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -13,20 +13,22 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Uma partida. Concentra as regras de transição de estado e de tempo:
- * o servidor guarda apenas o instante de início da pergunta e calcula o tempo restante
- * a cada consulta, sem precisar de timers ou threads.
+ * Uma partida. Concentra as regras de transição de estado e de tempo. O servidor guarda apenas
+ * quando a etapa atual começou (a pergunta ou o intervalo de resultado) e, a cada consulta,
+ * calcula o tempo restante e faz as transições vencidas, sem precisar de timers ou threads.
  */
 @Entity
 @Table(name = "salas", indexes = @Index(name = "idx_salas_quiz", columnList = "quiz_id"))
 public class Sala {
+
+    /** Tempo em que o resultado de cada pergunta fica na tela antes da próxima abrir sozinha. */
+    public static final Duration INTERVALO_ENTRE_PERGUNTAS = Duration.ofSeconds(5);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -53,12 +55,11 @@ public class Sala {
     @Column(name = "inicio_pergunta_atual")
     private Instant inicioPerguntaAtual;
 
+    @Column(name = "inicio_resultado")
+    private Instant inicioResultado;
+
     @Column(name = "criada_em", nullable = false)
     private Instant criadaEm;
-
-    /** Incrementada a cada mudança de estado; usada para controle de concorrência. */
-    @Version
-    private Long versao;
 
     protected Sala() {
     }
@@ -80,26 +81,37 @@ public class Sala {
         abrirPergunta(0, agora);
     }
 
-    public void encerrarPerguntaAtual() {
+    /** Fecha a pergunta e começa o intervalo em que todos veem o resultado. */
+    public void encerrarPerguntaAtual(Instant agora) {
         transicionarPara(StatusSala.RESULTADO_PERGUNTA);
+        this.inicioResultado = agora;
+    }
+
+    /** Há uma transição vencida pelo relógio: a pergunta ou o intervalo de resultado acabou. */
+    public boolean possuiTransicaoPendente(Instant agora) {
+        return tempoEsgotado(agora) || intervaloEncerrado(agora);
+    }
+
+    /**
+     * Aplica a transição vencida, se houver: encerra a pergunta cujo tempo acabou ou, ao fim do
+     * intervalo de resultado, abre a próxima pergunta (ou finaliza a partida).
+     */
+    public void atualizarPeloRelogio(Instant agora) {
+        if (tempoEsgotado(agora)) {
+            encerrarPerguntaAtual(agora);
+        } else if (intervaloEncerrado(agora)) {
+            avancar(agora);
+        }
     }
 
     /** A partir do resultado de uma pergunta, abre a próxima ou finaliza a partida. */
-    public void avancar(Instant agora) {
+    private void avancar(Instant agora) {
         exigirStatus(StatusSala.RESULTADO_PERGUNTA, "avançar");
         if (possuiProximaPergunta()) {
             abrirPergunta(indicePerguntaAtual + 1, agora);
         } else {
             transicionarPara(StatusSala.FINALIZADA);
         }
-    }
-
-    /** Encerramento antecipado pelo anfitrião, de qualquer estado que não seja o final. */
-    public void encerrarPartida() {
-        if (status == StatusSala.FINALIZADA) {
-            throw new TransicaoInvalidaException("encerrar a partida", status);
-        }
-        transicionarPara(StatusSala.FINALIZADA);
     }
 
     public boolean possuiProximaPergunta() {
@@ -118,11 +130,18 @@ public class Sala {
         return status == StatusSala.PERGUNTA_ATIVA && !agora.isBefore(fimPerguntaAtual());
     }
 
+    public boolean intervaloEncerrado(Instant agora) {
+        return status == StatusSala.RESULTADO_PERGUNTA && !agora.isBefore(fimDoIntervalo());
+    }
+
+    /** Tempo restante da etapa atual: da pergunta aberta ou do intervalo de resultado. */
     public long tempoRestanteMs(Instant agora) {
-        if (status != StatusSala.PERGUNTA_ATIVA) {
-            return 0;
-        }
-        return Math.max(0, Duration.between(agora, fimPerguntaAtual()).toMillis());
+        Instant fim = switch (status) {
+            case PERGUNTA_ATIVA -> fimPerguntaAtual();
+            case RESULTADO_PERGUNTA -> fimDoIntervalo();
+            default -> agora;
+        };
+        return Math.max(0, Duration.between(agora, fim).toMillis());
     }
 
     public long tempoDecorridoMs(Instant agora) {
@@ -147,15 +166,19 @@ public class Sala {
         return inicioPerguntaAtual.plus(perguntaAtual().orElseThrow().tempoLimite());
     }
 
+    private Instant fimDoIntervalo() {
+        return inicioResultado.plus(INTERVALO_ENTRE_PERGUNTAS);
+    }
+
     private void exigirStatus(StatusSala esperado, String operacao) {
         if (status != esperado) {
-            throw new TransicaoInvalidaException(operacao, status);
+            throw NegocioException.conflito("Não é possível " + operacao + " quando a sala está em " + status + ".");
         }
     }
 
     private void transicionarPara(StatusSala destino) {
         if (!status.podeIrPara(destino)) {
-            throw new TransicaoInvalidaException(status, destino);
+            throw NegocioException.conflito("Transição de estado inválida: " + status + " → " + destino + ".");
         }
         this.status = destino;
     }
@@ -167,6 +190,6 @@ public class Sala {
     public StatusSala getStatus() { return status; }
     public int getIndicePerguntaAtual() { return indicePerguntaAtual; }
     public Instant getInicioPerguntaAtual() { return inicioPerguntaAtual; }
+    public Instant getInicioResultado() { return inicioResultado; }
     public Instant getCriadaEm() { return criadaEm; }
-    public Long getVersao() { return versao; }
 }

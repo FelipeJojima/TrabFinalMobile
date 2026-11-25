@@ -11,7 +11,6 @@ public record EstadoSalaResponse(
         String codigo,
         String tituloQuiz,
         StatusSala status,
-        Long versao,
         int numeroPerguntaAtual,
         int totalPerguntas,
         long tempoRestanteMs,

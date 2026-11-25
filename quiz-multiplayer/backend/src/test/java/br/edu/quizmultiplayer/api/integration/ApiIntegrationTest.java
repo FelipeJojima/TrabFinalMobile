@@ -3,6 +3,8 @@ package br.edu.quizmultiplayer.api.integration;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.edu.quizmultiplayer.api.domain.Sala;
+import br.edu.quizmultiplayer.api.support.RelogioAjustavel;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
@@ -15,8 +17,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
- * Utilitários comuns aos testes de integração. O banco H2 em memória é compartilhado entre
- * as classes de teste, por isso cada teste usa e-mails próprios.
+ * Utilitários comuns aos testes de integração. O banco H2 em memória e o relógio ajustável são
+ * compartilhados entre as classes de teste, por isso cada teste usa e-mails próprios e só
+ * depende de tempos relativos.
  */
 abstract class ApiIntegrationTest {
 
@@ -25,6 +28,14 @@ abstract class ApiIntegrationTest {
 
     @Autowired
     protected ObjectMapper objectMapper;
+
+    @Autowired
+    protected RelogioAjustavel relogio;
+
+    /** Avança o relógio até o fim do intervalo de resultado, quando a próxima etapa abre sozinha. */
+    protected void esperarIntervaloEntrePerguntas() {
+        relogio.avancar(Sala.INTERVALO_ENTRE_PERGUNTAS.plusMillis(1));
+    }
 
     protected String registrar(String email) throws Exception {
         return executar(post("/api/auth/registro"), null, null,

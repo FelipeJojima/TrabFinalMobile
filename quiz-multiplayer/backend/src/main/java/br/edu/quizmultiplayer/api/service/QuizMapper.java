@@ -29,13 +29,6 @@ final class QuizMapper {
         return pergunta;
     }
 
-    static Pergunta copiar(Pergunta original) {
-        Pergunta copia = new Pergunta(original.getEnunciado(), original.getTempoLimiteSegundos());
-        original.getAlternativas()
-                .forEach(a -> copia.adicionarAlternativa(new Alternativa(a.getTexto(), a.isCorreta())));
-        return copia;
-    }
-
     private static PerguntaResponse paraResponse(Pergunta pergunta) {
         List<AlternativaResponse> alternativas = pergunta.getAlternativas().stream()
                 .map(a -> new AlternativaResponse(a.getId(), a.getTexto(), a.isCorreta()))

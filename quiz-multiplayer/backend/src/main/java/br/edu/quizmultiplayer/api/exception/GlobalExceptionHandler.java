@@ -1,16 +1,12 @@
 package br.edu.quizmultiplayer.api.exception;
 
 import br.edu.quizmultiplayer.api.dto.ErroResponse;
-import jakarta.persistence.LockTimeoutException;
-import jakarta.persistence.PessimisticLockException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.PessimisticLockingFailureException;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -29,7 +25,6 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    private static final String SEGUNDOS_PARA_NOVA_TENTATIVA = "1";
 
     @ExceptionHandler(NegocioException.class)
     public ResponseEntity<ErroResponse> tratarNegocio(NegocioException ex) {
@@ -63,24 +58,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErroResponse> tratarConflitoDeDados(Exception ex) {
         log.warn("Conflito de dados: {}", ex.getMessage());
         return responder(HttpStatus.CONFLICT, "A operação conflita com uma alteração simultânea. Tente novamente.", null);
-    }
-
-    /**
-     * Espera por trava esgotada ou deadlock detectado pelo banco. São falhas transitórias:
-     * a mesma requisição tende a funcionar logo em seguida, por isso 503 com Retry-After
-     * em vez de 500. Cobre tanto as exceções traduzidas pelo Spring quanto as do JPA puro
-     * (lançadas, por exemplo, por EntityManager#refresh).
-     */
-    @ExceptionHandler({PessimisticLockingFailureException.class, PessimisticLockException.class,
-            LockTimeoutException.class})
-    public ResponseEntity<ErroResponse> tratarTravaTemporaria(Exception ex) {
-        log.warn("Falha temporária de bloqueio: {}", ex.getMessage());
-        ErroResponse corpo = new ErroResponse(Instant.now(), HttpStatus.SERVICE_UNAVAILABLE.value(),
-                HttpStatus.SERVICE_UNAVAILABLE.getReasonPhrase(),
-                "O servidor está ocupado com esta sala. Tente novamente em instantes.", null);
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .header(HttpHeaders.RETRY_AFTER, SEGUNDOS_PARA_NOVA_TENTATIVA)
-                .body(corpo);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

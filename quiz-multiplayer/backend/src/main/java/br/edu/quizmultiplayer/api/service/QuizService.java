@@ -7,10 +7,7 @@ import br.edu.quizmultiplayer.api.dto.quiz.PerguntaRequest;
 import br.edu.quizmultiplayer.api.dto.quiz.QuizDetalheResponse;
 import br.edu.quizmultiplayer.api.dto.quiz.QuizRequest;
 import br.edu.quizmultiplayer.api.dto.quiz.QuizResumoResponse;
-import br.edu.quizmultiplayer.api.exception.AcessoNegadoException;
-import br.edu.quizmultiplayer.api.exception.ConflitoException;
-import br.edu.quizmultiplayer.api.exception.RecursoNaoEncontradoException;
-import br.edu.quizmultiplayer.api.exception.RegraNegocioException;
+import br.edu.quizmultiplayer.api.exception.NegocioException;
 import br.edu.quizmultiplayer.api.repository.QuizRepository;
 import br.edu.quizmultiplayer.api.repository.SalaRepository;
 import br.edu.quizmultiplayer.api.repository.UsuarioRepository;
@@ -20,9 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class QuizService {
-
-    private static final int TAMANHO_MAXIMO_TITULO = 120;
-    private static final String SUFIXO_COPIA = " (cópia)";
 
     private final QuizRepository quizRepository;
     private final UsuarioRepository usuarioRepository;
@@ -48,7 +42,7 @@ public class QuizService {
     public QuizDetalheResponse criar(QuizRequest request, Long usuarioId) {
         validarAlternativasCorretas(request.perguntas());
         Usuario autor = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado."));
+                .orElseThrow(() -> NegocioException.naoEncontrado("Usuário não encontrado."));
         Quiz quiz = new Quiz(request.titulo().trim(), textoOuNulo(request.descricao()), autor);
         request.perguntas().stream().map(QuizMapper::paraEntidade).forEach(quiz::adicionarPergunta);
         return QuizMapper.paraDetalhe(quizRepository.save(quiz));
@@ -73,20 +67,11 @@ public class QuizService {
         quizRepository.delete(quiz);
     }
 
-    @Transactional
-    public QuizDetalheResponse duplicar(Long quizId, Long usuarioId) {
-        Quiz original = buscarDoAutor(quizId, usuarioId);
-        String titulo = limitar(original.getTitulo(), TAMANHO_MAXIMO_TITULO - SUFIXO_COPIA.length()) + SUFIXO_COPIA;
-        Quiz copia = new Quiz(titulo, original.getDescricao(), original.getAutor());
-        original.getPerguntas().stream().map(QuizMapper::copiar).forEach(copia::adicionarPergunta);
-        return QuizMapper.paraDetalhe(quizRepository.save(copia));
-    }
-
     private Quiz buscarDoAutor(Long quizId, Long usuarioId) {
         Quiz quiz = quizRepository.findById(quizId)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Quiz não encontrado."));
+                .orElseThrow(() -> NegocioException.naoEncontrado("Quiz não encontrado."));
         if (!quiz.pertenceA(usuarioId)) {
-            throw new AcessoNegadoException("Este quiz pertence a outro usuário.");
+            throw NegocioException.acessoNegado("Este quiz pertence a outro usuário.");
         }
         return quiz;
     }
@@ -94,7 +79,7 @@ public class QuizService {
     /** Partidas guardam respostas ligadas às perguntas; alterar o quiz apagaria esse histórico. */
     private void garantirQueNaoFoiUsado(Quiz quiz) {
         if (salaRepository.existsByQuizId(quiz.getId())) {
-            throw new ConflitoException("Este quiz já foi usado em partidas e não pode ser alterado. Duplique-o para editar.");
+            throw NegocioException.conflito("Este quiz já foi usado em partidas e não pode ser alterado. Crie um novo quiz para fazer alterações.");
         }
     }
 
@@ -102,7 +87,7 @@ public class QuizService {
         for (int i = 0; i < perguntas.size(); i++) {
             long corretas = perguntas.get(i).alternativas().stream().filter(AlternativaRequest::correta).count();
             if (corretas != 1) {
-                throw new RegraNegocioException("A pergunta " + (i + 1) + " deve ter exatamente uma alternativa correta.");
+                throw NegocioException.regraViolada("A pergunta " + (i + 1) + " deve ter exatamente uma alternativa correta.");
             }
         }
     }
@@ -111,7 +96,4 @@ public class QuizService {
         return texto == null || texto.isBlank() ? null : texto.trim();
     }
 
-    private static String limitar(String texto, int tamanho) {
-        return texto.length() <= tamanho ? texto : texto.substring(0, tamanho);
-    }
 }
