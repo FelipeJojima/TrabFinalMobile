@@ -2,13 +2,12 @@
 
 Jogo de perguntas e respostas em tempo real. O anfitrião cria quizzes e abre uma sala; os jogadores entram pelo celular com um código curto e respondem ao mesmo tempo. Quem acerta mais rápido pontua mais, e o ranking é atualizado a cada pergunta.
 
-O projeto tem duas partes: um app Android nativo escrito em Java e uma API REST em Java com Spring Boot, que se comunicam por HTTP com JSON.
-
-## Execução rápida
-
-Com o JDK 17 e o Android Studio instalados:
-
-1. Suba a API:
+| Camada | Tecnologia |
+|---|---|
+| Front-end | Android nativo em Java (Views com layouts XML, Material Components, MVVM com ViewModel e LiveData, Retrofit) |
+| Back-end | Java 17, Spring Boot 3 (Web, Data JPA, Validation, Security com JWT) |
+| Comunicação | API REST com JSON |
+| Banco | H2 em memória (desenvolvimento) ou PostgreSQL (Docker) |
 
    ```bash
    cd backend
@@ -25,32 +24,24 @@ Os detalhes de cada passo, a execução com Docker e o uso de um celular físico
 
 O anfitrião precisa de uma conta. Ele pode:
 
-- se cadastrar e fazer login (a API devolve um JWT);
-- criar, editar e excluir quizzes, com 2 a 4 alternativas por pergunta e tempo de 5 a 120 s;
-- abrir uma sala, acompanhar quem entrou, iniciar a partida e, se quiser, encerrar uma pergunta antes do tempo. O restante da partida segue sozinho;
-- ver, depois de cada pergunta, quantos votos cada alternativa recebeu.
+- Cadastro e login com JWT.
+- Criar, editar e excluir quizzes (2 a 4 alternativas por pergunta, tempo de 5 a 120 s).
+- Abrir uma sala, acompanhar quem entrou, iniciar a partida e, se quiser, encerrar uma pergunta antes do tempo. O restante da partida segue sozinho.
+- Ver, após cada pergunta, quantos votos cada alternativa recebeu.
 
 O jogador não precisa de cadastro. Ele pode:
 
-- entrar numa sala com o código de 6 caracteres e um apelido;
-- responder às perguntas com uma contagem regressiva sincronizada com o servidor;
-- ver o resultado de cada pergunta (acerto, pontos e posição), que fica 5 segundos na tela de todos, com contagem até a próxima. Se todos os jogadores da sala responderem antes do tempo, o resultado aparece na hora;
-- ver o ranking final com pódio.
+- Entrar numa sala com o código de 6 caracteres e um apelido.
+- Responder às perguntas com contagem regressiva sincronizada com o servidor.
+- Quando todos os jogadores conectados respondem, o resultado aparece na hora, sem esperar o fim do tempo. Quem fechou o app (sem requisições há mais de 10 s) não segura mais a pergunta.
+- Receber o resultado de cada pergunta (acerto, pontos, posição), que fica 5 segundos na tela de todos, com contagem até a próxima pergunta.
+- Ver o ranking final com pódio.
 
 Um acerto imediato vale 1000 pontos e um acerto no último instante vale 500, com os valores intermediários proporcionais ao tempo. Erro ou falta de resposta vale 0. O tempo de resposta é medido pelo servidor, nunca informado pelo app.
 
-## 2. Tecnologias
-
-| Parte | O que foi usado |
-|---|---|
-| Back-end | Java 17, Spring Boot 3.3.4 (Spring Web com Tomcat embutido, Spring Data JPA com Hibernate, Bean Validation, Spring Security), JJWT 0.12.6 para os tokens, BCrypt para as senhas |
-| Banco de dados | H2 em memória para desenvolvimento; PostgreSQL 16 no Docker |
-| Build do back-end | Maven 3.9.9, pelo Maven Wrapper (`mvnw`) incluído no projeto |
-| Testes do back-end | JUnit 5, AssertJ, MockMvc e Spring Boot Test |
-| Contêineres | Docker com build em dois estágios (`maven:3.9-eclipse-temurin-17` compila, `eclipse-temurin:17-jre` executa) e Docker Compose |
-| App Android | Java, Views com layouts XML e ViewBinding, Material Components 1.12, AppCompat 1.7, RecyclerView, ViewModel e LiveData (Lifecycle 2.8.5) |
-| Rede no app | Retrofit 2.11 com conversor Gson e OkHttp 4.12 |
-| Build do app | Gradle 8.7 pelo Gradle Wrapper, Android Gradle Plugin 8.5.2, `minSdk` 24 e `targetSdk` 34; testes com JUnit 4 |
+- Acerto imediato vale 1000 pontos; acerto no último instante vale 500 (proporcional ao tempo).
+- Erro ou falta de resposta vale 0.
+- O tempo de resposta é medido **pelo servidor**, nunca informado pelo app.
 
 ## 3. Arquitetura
 
@@ -79,7 +70,17 @@ stateDiagram-v2
 
 ## 4. O back-end por dentro
 
-### Pacotes
+- **Tempo sem timers no servidor.** A sala guarda apenas quando a etapa atual começou: a pergunta ou o intervalo de resultado. A cada requisição, o serviço verifica se o prazo passou e faz a transição vencida (encerra a pergunta ou abre a próxima). Não há threads agendadas.
+- **Intervalo entre perguntas.** Depois de cada pergunta, o resultado fica 5 segundos na tela, e a próxima pergunta abre sozinha. Como quem conduz o ritmo é o relógio do servidor, e não um toque do anfitrião, todos os aparelhos têm tempo de receber o resultado antes da pergunta seguinte, mesmo consultando o servidor só uma vez por segundo.
+- **Um GET que pode alterar o estado, de propósito.** `GET /estado` é quem normalmente detecta que o tempo acabou e encerra a pergunta. Isso foge da regra de que GET não tem efeitos colaterais, mas é seguro repetir a chamada: o resultado depende só do relógio, então dez consultas seguidas produzem o mesmo estado que uma. Em troca, o servidor não precisa de agendadores, e a pergunta encerra no instante certo mesmo que o anfitrião esteja desconectado.
+- **Tempo restante, não horário absoluto.** A API devolve `tempoRestanteMs`; o app desconta localmente o tempo decorrido usando o relógio monotônico do aparelho, para uma barra de tempo fluida entre as consultas.
+- **Concorrência.** Respostas e ações do anfitrião carregam a sala com bloqueio pessimista (`SELECT ... FOR UPDATE`), então são processadas uma de cada vez. A consulta de estado, feita a cada segundo por todos os aparelhos, é só leitura e trava a sala apenas no instante em que precisa encerrar uma pergunta vencida. Sem isso, as consultas fariam fila umas atrás das outras e esgotariam as conexões com o banco. A restrição única `(jogador, pergunta)` impede respostas duplicadas mesmo em caso de falha.
+- **Encerrar pergunta é seguro de repetir.** Se o anfitrião tocar em "Encerrar pergunta" quando ela já encerrou (o tempo acabou ou todos responderam), a API simplesmente devolve o estado atual, sem erro.
+- **Sem vazamento de resposta.** Enquanto a pergunta está aberta, o estado não traz a alternativa correta nem a contagem de votos.
+- **Erros padronizados.** Todo erro volta no mesmo formato (`timestamp`, `status`, `erro`, `mensagem`, `campos`), produzido por um `@RestControllerAdvice`.
+- **Relógio injetável.** Os serviços usam um `Clock` do Spring, o que permite testes determinísticos.
+
+### Organização do código
 
 ```
 backend/src/main/java/br/edu/quizmultiplayer/api/
@@ -196,10 +197,6 @@ android/app/src/main/res/
 
 Cada tela tem uma Activity, que só desenha, e um ViewModel, que guarda o estado e sobrevive à rotação. Os repositórios chamam a API pelo Retrofit e entregam à tela um `Resultado` com os dados ou com uma mensagem de erro já pronta para exibir. Na tela da partida, o ViewModel consulta o estado a cada segundo enquanto a tela está visível, e a tela fica sempre ligada durante o jogo.
 
-Toda falha de rede é registrada no Logcat com a tag `QuizApi`, com a rota e o motivo técnico. O aviso de conexão instável só aparece depois de 3 falhas seguidas.
-
-## 6. Endpoints da API
-
 | Método | Rota | Autenticação | Descrição |
 |---|---|---|---|
 | POST | `/api/auth/registro` | — | Cria conta de anfitrião e devolve JWT |
@@ -217,7 +214,7 @@ Toda falha de rede é registrada no Logcat com a tag `QuizApi`, com a rota e o m
 | POST | `/api/salas/{codigo}/respostas` | `X-Jogador-Token` | Envia a alternativa escolhida |
 | GET | `/api/salas/{codigo}/ranking` | — | Classificação da sala |
 
-Códigos de status usados: 200, 201, 204, 400 (validação), 401 (sem login), 403 (sem permissão), 404, 405, 409 (conflito ou estado) e 422 (regra de negócio).
+Códigos de status usados: 200, 201, 204, 400 (validação), 401 (sem login), 403 (sem permissão), 404, 409 (conflito/estado) e 422 (regra de negócio).
 
 ## 7. Como executar
 
@@ -233,9 +230,9 @@ Na raiz do projeto:
 docker compose up --build
 ```
 
-O Compose compila a API dentro do contêiner, sobe o PostgreSQL (só depois de o `pg_isready` confirmar que o banco está pronto) e expõe a API em `http://localhost:8080`. O banco não é exposto fora da rede interna do Compose.
+Se vocês já tinham rodado uma versão anterior com Docker, apaguem o banco antigo uma vez com `docker compose down -v`, porque algumas colunas mudaram.
 
-Para parar, use Ctrl+C no terminal ou `docker compose down` em outro terminal. Os dados do PostgreSQL ficam guardados num volume e continuam lá na próxima vez.
+Isso compila a API dentro do container, sobe o PostgreSQL e expõe a API em `http://localhost:8080`.
 
 Se vocês já tinham rodado uma versão anterior com Docker, apaguem o banco antigo uma vez com `docker compose down -v`, porque algumas colunas mudaram.
 
@@ -282,7 +279,10 @@ Os testes cobrem:
 - uma partida completa pela API com dois jogadores, verificando respostas duplicadas, vazamento da resposta correta e o avanço automático entre as perguntas;
 - com o relógio controlado pelo teste, o tempo restante, a pontuação proporcional ao tempo, a resposta fora do prazo, o anfitrião encerrando uma pergunta (inclusive uma que já tinha encerrado) e o intervalo levando à próxima etapa.
 
-### 7.5 App Android
+- testes unitários da pontuação, da máquina de estados, das regras de tempo da sala e do JWT (expiração, adulteração e segredo fraco);
+- um teste de integração que joga uma partida completa pela API com dois jogadores, verificando respostas duplicadas, vazamento da resposta correta e o avanço automático entre as perguntas;
+- testes de integração com um relógio controlado pelo teste, que cobrem o tempo restante, a pontuação proporcional ao tempo, a resposta fora do prazo o anfitrião encerrando uma pergunta (inclusive uma que já tinha encerrado) e o intervalo levando à próxima etapa;
+- testes do JWT e de que a conta de demonstração não existe fora do perfil `dev`.
 
 1. No Android Studio, use File › Open e selecione a pasta `android/`. Aguarde o Gradle sincronizar; na primeira vez, ele baixa o Gradle e as dependências.
 2. Se ainda não houver um emulador, crie um em Device Manager, com uma imagem do Android 7.0 (API 24) ou mais recente.
@@ -304,7 +304,7 @@ Para gerar o APK pela linha de comando, rode `cd android && ./gradlew assembleDe
 
 Os testes do app (`./gradlew test`) cobrem a validação dos formulários e os cálculos de tempo.
 
-## 8. Roteiro de demonstração
+Testes unitários do app: `./gradlew test`. Eles cobrem as regras isoladas da interface: validação dos formulários e cálculos de tempo.
 
 Com dois emuladores, ou um emulador e um celular:
 
@@ -314,9 +314,15 @@ Com dois emuladores, ou um emulador e um celular:
 4. No aparelho 2, escolha uma alternativa. Quando todos respondem, ou o tempo acaba, os dois veem o resultado.
 5. As perguntas seguintes abrem sozinhas, 5 segundos depois de cada resultado, até o ranking final.
 
-Ao testar com emuladores, mantenham todos visíveis lado a lado: se um emulador for minimizado ou o aparelho for bloqueado, o app para de consultar o servidor e só se atualiza quando volta a ficar visível.
+1. **Aparelho 1:** "Sou anfitrião" → login com `demo@quiz.com` / `123456` → "Abrir sala" no quiz de exemplo. Anote o código.
+2. **Aparelho 2:** "Entrar numa sala" → digite o código e um apelido. O nome aparece no lobby do anfitrião.
+3. **Aparelho 1:** "Iniciar partida". Os dois veem a mesma pergunta e a mesma contagem.
+4. **Aparelho 2:** escolha uma alternativa. Quando todos respondem (ou o tempo acaba), ambos veem o resultado.
+5. As perguntas seguintes abrem sozinhas, 5 segundos depois de cada resultado, até o ranking final.
 
-Com um único emulador, dá para simular jogadores pelo terminal com `curl` (ou com Postman ou Insomnia):
+Durante a partida, a tela do app fica sempre ligada. Ainda assim, ao testar com dois emuladores, mantenham os dois visíveis lado a lado: se um emulador for minimizado ou o aparelho for bloqueado, o app para de consultar o servidor e só se atualiza quando volta a ficar visível.
+
+Com um único emulador, é possível simular jogadores pelo terminal com `curl` (ou com Postman/Insomnia).
 
 ```bash
 # entrar na sala
@@ -334,10 +340,10 @@ curl -X POST http://localhost:8080/api/salas/ABC123/respostas \
 
 ## 9. Limitações e próximos passos
 
-- A sincronização usa polling de 1 segundo, que é simples e totalmente REST. WebSocket ou Server-Sent Events enviariam as mudanças na hora e reduziriam as requisições.
-- O esquema do banco é gerado pelo Hibernate. Em produção, o ideal seria versioná-lo com Flyway.
-- O token do anfitrião fica em `SharedPreferences` sem criptografia. Em produção, o ideal é protegê-lo com uma chave do Android Keystore.
-- O app usa Gson, que preenche os campos por reflexão e não valida campos obrigatórios, então uma resposta malformada da API só seria percebida quando o campo fosse usado.
-- Para mudar um quiz já jogado, é preciso criar um novo, porque o original fica bloqueado para preservar o histórico de respostas.
+- A sincronização usa *polling* de 1 segundo, simples e totalmente REST. Uma evolução natural seria WebSocket ou Server-Sent Events para enviar mudanças instantaneamente e reduzir requisições.
+- O esquema do banco é gerado pelo Hibernate (`ddl-auto: update`). Em produção, o ideal seria versionar com Flyway.
+- O token do anfitrião fica em `SharedPreferences` sem criptografia. Para produção, o ideal é guardá-lo protegido por uma chave do Android Keystore.
+- O app usa Gson, que preenche os campos por reflexão e não valida campos obrigatórios. Uma resposta malformada da API só seria percebida ao usar o campo; uma camada de validação na leitura tornaria isso explícito.
+- Quizzes já usados em partidas não podem ser editados (para preservar o histórico de respostas). Para mudar um quiz já jogado, crie um novo.
 - Se um jogador fechar o app no meio da partida, as perguntas seguintes esperam o tempo inteiro, porque o encerramento antecipado só acontece quando todos os jogadores da sala respondem.
-- O anfitrião não pode encerrar a partida antes da última pergunta.
+- O anfitrião não pode encerrar a partida antes da última pergunta; se ele sair, a sala fica parada.

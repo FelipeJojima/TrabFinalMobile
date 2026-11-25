@@ -4,8 +4,7 @@ import br.edu.quizmultiplayer.api.domain.Usuario;
 import br.edu.quizmultiplayer.api.dto.auth.LoginRequest;
 import br.edu.quizmultiplayer.api.dto.auth.RegistroRequest;
 import br.edu.quizmultiplayer.api.dto.auth.TokenResponse;
-import br.edu.quizmultiplayer.api.exception.ConflitoException;
-import br.edu.quizmultiplayer.api.exception.CredenciaisInvalidasException;
+import br.edu.quizmultiplayer.api.exception.NegocioException;
 import br.edu.quizmultiplayer.api.repository.UsuarioRepository;
 import br.edu.quizmultiplayer.api.security.JwtService;
 import java.util.Locale;
@@ -30,7 +29,7 @@ public class AuthService {
     public TokenResponse registrar(RegistroRequest request) {
         String email = normalizarEmail(request.email());
         if (usuarioRepository.existsByEmailIgnoreCase(email)) {
-            throw new ConflitoException("Já existe uma conta com este e-mail.");
+            throw NegocioException.conflito("Já existe uma conta com este e-mail.");
         }
         Usuario usuario = usuarioRepository.save(
                 new Usuario(request.nome().trim(), email, passwordEncoder.encode(request.senha())));
@@ -41,7 +40,7 @@ public class AuthService {
     public TokenResponse login(LoginRequest request) {
         Usuario usuario = usuarioRepository.findByEmailIgnoreCase(normalizarEmail(request.email()))
                 .filter(u -> passwordEncoder.matches(request.senha(), u.getSenhaHash()))
-                .orElseThrow(CredenciaisInvalidasException::new);
+                .orElseThrow(() -> NegocioException.naoAutorizado("E-mail ou senha incorretos."));
         return gerarToken(usuario);
     }
 

@@ -67,7 +67,6 @@ public class EstadoSalaAssembler {
                 sala.getCodigo(),
                 sala.getQuiz().getTitulo(),
                 status,
-                sala.getVersao(),
                 sala.numeroPerguntaAtual(),
                 sala.getQuiz().getPerguntas().size(),
                 sala.tempoRestanteMs(agora),

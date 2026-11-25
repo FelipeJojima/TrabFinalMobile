@@ -1,3 +1,88 @@
 <resources>
     <string name="app_name">Quiz Multiplayer</string>
+    <string name="voltar">Voltar</string>
+    <string name="tentar_novamente">Tentar novamente</string>
+    <string name="cancelar">Cancelar</string>
+    <string name="alternativa_correta">Alternativa correta</string>
+
+    <!-- Início -->
+    <string name="inicio_subtitulo">Responda rápido, acerte e suba no ranking.</string>
+    <string name="inicio_entrar_sala">Entrar numa sala</string>
+    <string name="inicio_sou_anfitriao">Sou anfitrião</string>
+
+    <!-- Login -->
+    <string name="login_titulo_entrar">Entrar como anfitrião</string>
+    <string name="login_titulo_cadastro">Criar conta</string>
+    <string name="login_nome">Nome</string>
+    <string name="login_email">E-mail</string>
+    <string name="login_senha">Senha</string>
+    <string name="login_entrar">Entrar</string>
+    <string name="login_criar_conta">Criar conta</string>
+    <string name="login_ir_para_cadastro">Não tem conta? Cadastre-se</string>
+    <string name="login_ir_para_login">Já tenho conta</string>
+    <string name="login_dica_demo">Conta de demonstração: demo@quiz.com / 123456</string>
+
+    <!-- Meus quizzes -->
+    <string name="quizzes_titulo">Meus quizzes</string>
+    <string name="quizzes_novo">Novo quiz</string>
+    <string name="quizzes_sair">Sair</string>
+    <string name="quizzes_vazio">Você ainda não tem quizzes.\nCrie um novo ou importe perguntas prontas pelo ícone de download.</string>
+    <string name="quizzes_abrir_sala">Abrir sala</string>
+    <string name="quizzes_editar">Editar</string>
+    <string name="quizzes_excluir">Excluir</string>
+    <string name="quizzes_total_perguntas">%1$d pergunta(s)</string>
+    <string name="quizzes_excluir_titulo">Excluir quiz?</string>
+    <string name="quizzes_excluir_mensagem">\"%1$s\" será removido permanentemente.</string>
+
+
+    <!-- Editor -->
+    <string name="editor_novo">Novo quiz</string>
+    <string name="editor_editar">Editar quiz</string>
+    <string name="editor_salvar">Salvar</string>
+    <string name="editor_titulo">Título</string>
+    <string name="editor_descricao">Descrição (opcional)</string>
+    <string name="editor_adicionar_pergunta">Adicionar pergunta</string>
+    <string name="editor_pergunta_numero">Pergunta %1$d</string>
+    <string name="editor_remover_pergunta">Remover pergunta</string>
+    <string name="editor_enunciado">Enunciado</string>
+    <string name="editor_tempo">Tempo (segundos)</string>
+    <string name="editor_instrucao_alternativas">Marque a alternativa correta. Deixe em branco as que não usar.</string>
+    <string name="editor_alternativa">Alternativa %1$s</string>
+
+    <!-- Entrar na sala -->
+    <string name="entrar_titulo">Entrar numa sala</string>
+    <string name="entrar_instrucao">Peça ao anfitrião o código exibido na tela dele.</string>
+    <string name="entrar_codigo">Código da sala</string>
+    <string name="entrar_apelido">Seu apelido</string>
+    <string name="entrar_botao">Entrar</string>
+
+    <!-- Partida -->
+    <string name="partida_titulo_sala">Sala %1$s</string>
+    <string name="partida_conexao_instavel">Conexão instável, tentando reconectar…</string>
+    <string name="lobby_codigo_rotulo">Código da sala</string>
+    <string name="lobby_total_perguntas">%1$d perguntas</string>
+    <string name="lobby_instrucao_anfitriao">Peça aos jogadores que entrem com este código.</string>
+    <string name="lobby_instrucao_jogador">Você está na sala! Aguardando o anfitrião iniciar…</string>
+    <string name="lobby_iniciar">Iniciar partida</string>
+    <string name="lobby_aguardando_jogadores">Aguardando jogadores…</string>
+    <string name="lobby_jogadores">Jogadores na sala: %1$d</string>
+    <string name="pergunta_numero">Pergunta %1$d de %2$d</string>
+    <string name="pergunta_segundos">%1$ds</string>
+    <string name="pergunta_respostas">Respostas recebidas: %1$d de %2$d</string>
+    <string name="pergunta_encerrar">Encerrar pergunta</string>
+    <string name="pergunta_resposta_enviada">Resposta enviada! Aguardando os outros jogadores…</string>
+    <string name="pergunta_tempo_esgotado">Tempo esgotado!</string>
+    <string name="resultado_acertou">Você acertou! +%1$d pontos</string>
+    <string name="resultado_errou">Não foi dessa vez</string>
+    <string name="resultado_sem_resposta">Você não respondeu a tempo</string>
+    <string name="resultado_posicao">Você está em %1$dº lugar com %2$d pontos</string>
+    <string name="resultado_votos">%1$d voto(s)</string>
+    <string name="resultado_placar">Placar</string>
+    <string name="resultado_proxima_em">Próxima pergunta em %1$ds</string>
+    <string name="resultado_final_em">Resultado final em %1$ds</string>
+    <string name="ranking_fim">Fim de jogo!</string>
+    <string name="ranking_minha_posicao">Você terminou em %1$dº lugar com %2$d pontos.</string>
+    <string name="ranking_posicao">%1$dº</string>
+    <string name="ranking_pontos">%1$d pts</string>
+    <string name="ranking_sair">Sair</string>
 </resources>

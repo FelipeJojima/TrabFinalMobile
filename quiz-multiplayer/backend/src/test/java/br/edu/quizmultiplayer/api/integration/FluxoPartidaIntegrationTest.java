@@ -9,13 +9,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import br.edu.quizmultiplayer.api.support.RelogioDeTesteConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 
 /** Executa uma partida completa pela API REST e verifica as regras de validação e segurança. */
 @SpringBootTest(properties = "app.seed.enabled=false")
 @AutoConfigureMockMvc
+@Import(RelogioDeTesteConfig.class)
 class FluxoPartidaIntegrationTest extends ApiIntegrationTest {
 
     @Test
@@ -56,12 +59,11 @@ class FluxoPartidaIntegrationTest extends ApiIntegrationTest {
         assertThat(estado.at("/minhaResposta/pontos").asInt()).isGreaterThan(500);
         assertThat(estado.at("/jogadorAtual/posicao").asInt()).isEqualTo(1);
 
-        // Avançar com a versão vista funciona; repetir com a versão antiga é recusado
-        long versao = estado.get("versao").asLong();
-        estado = executar(post("/api/salas/{c}/proxima", codigo).param("versao", String.valueOf(versao)), jwt, null, null, 200);
+        // Ninguém precisa avançar: terminado o intervalo, a pergunta 2 abre sozinha
+        esperarIntervaloEntrePerguntas();
+        estado = executar(get("/api/salas/{c}/estado", codigo), null, null, null, 200);
         assertThat(estado.get("status").asText()).isEqualTo("PERGUNTA_ATIVA");
         assertThat(estado.get("numeroPerguntaAtual").asInt()).isEqualTo(2);
-        executar(post("/api/salas/{c}/proxima", codigo).param("versao", String.valueOf(versao)), jwt, null, null, 409);
 
         // Pergunta 2
         executar(post("/api/salas/{c}/respostas", codigo), null, tokenBia, Map.of("alternativaId", p2Certa), 200);
@@ -71,8 +73,8 @@ class FluxoPartidaIntegrationTest extends ApiIntegrationTest {
         assertThat(estado.get("status").asText()).isEqualTo("RESULTADO_PERGUNTA");
         assertThat(estado.get("possuiProximaPergunta").asBoolean()).isFalse();
 
-        estado = executar(post("/api/salas/{c}/proxima", codigo).param("versao", estado.get("versao").asText()),
-                jwt, null, null, 200);
+        esperarIntervaloEntrePerguntas();
+        estado = executar(get("/api/salas/{c}/estado", codigo), null, null, null, 200);
         assertThat(estado.get("status").asText()).isEqualTo("FINALIZADA");
 
         JsonNode ranking = executar(get("/api/salas/{c}/ranking", codigo), null, null, null, 200);

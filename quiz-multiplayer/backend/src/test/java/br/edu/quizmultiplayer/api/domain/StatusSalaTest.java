@@ -16,14 +16,13 @@ class StatusSalaTest {
         assertThat(PERGUNTA_ATIVA.podeIrPara(RESULTADO_PERGUNTA)).isTrue();
         assertThat(RESULTADO_PERGUNTA.podeIrPara(PERGUNTA_ATIVA)).isTrue();
         assertThat(RESULTADO_PERGUNTA.podeIrPara(FINALIZADA)).isTrue();
-        assertThat(PERGUNTA_ATIVA.podeIrPara(FINALIZADA)).isTrue();
-        assertThat(AGUARDANDO_JOGADORES.podeIrPara(FINALIZADA)).isTrue();
     }
 
     @Test
     void transicoesProibidas() {
         assertThat(AGUARDANDO_JOGADORES.podeIrPara(RESULTADO_PERGUNTA)).isFalse();
-        assertThat(RESULTADO_PERGUNTA.podeIrPara(AGUARDANDO_JOGADORES)).isFalse();
+        assertThat(AGUARDANDO_JOGADORES.podeIrPara(FINALIZADA)).isFalse();
+        assertThat(PERGUNTA_ATIVA.podeIrPara(FINALIZADA)).isFalse();
         assertThat(PERGUNTA_ATIVA.podeIrPara(PERGUNTA_ATIVA)).isFalse();
         for (StatusSala destino : StatusSala.values()) {
             assertThat(FINALIZADA.podeIrPara(destino)).isFalse();

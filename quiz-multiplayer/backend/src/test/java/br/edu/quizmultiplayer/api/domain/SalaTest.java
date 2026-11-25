@@ -3,7 +3,7 @@ package br.edu.quizmultiplayer.api.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import br.edu.quizmultiplayer.api.exception.TransicaoInvalidaException;
+import br.edu.quizmultiplayer.api.exception.NegocioException;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,45 +46,34 @@ class SalaTest {
     }
 
     @Test
-    void percorreTodasAsPerguntasAteFinalizar() {
+    void oRelogioConduzAPartidaAteOFim() {
         sala.iniciar(INICIO);
-        sala.encerrarPerguntaAtual();
-        assertThat(sala.possuiProximaPergunta()).isTrue();
 
-        sala.avancar(INICIO.plusSeconds(15));
+        sala.atualizarPeloRelogio(INICIO.plusSeconds(10));             // tempo da pergunta 1 acabou
+        assertThat(sala.getStatus()).isEqualTo(StatusSala.RESULTADO_PERGUNTA);
+        assertThat(sala.tempoRestanteMs(INICIO.plusSeconds(12))).isEqualTo(3_000);
+
+        sala.atualizarPeloRelogio(INICIO.plusSeconds(15));             // fim do intervalo
         assertThat(sala.getStatus()).isEqualTo(StatusSala.PERGUNTA_ATIVA);
         assertThat(sala.numeroPerguntaAtual()).isEqualTo(2);
 
-        sala.encerrarPerguntaAtual();
-        assertThat(sala.possuiProximaPergunta()).isFalse();
-        sala.avancar(INICIO.plusSeconds(30));
+        sala.atualizarPeloRelogio(INICIO.plusSeconds(25));
+        sala.atualizarPeloRelogio(INICIO.plusSeconds(30));             // fim do último intervalo
         assertThat(sala.getStatus()).isEqualTo(StatusSala.FINALIZADA);
     }
 
     @Test
-    void naoPermiteAvancarComPerguntaAberta() {
+    void semTransicaoVencidaORelogioNaoMudaNada() {
         sala.iniciar(INICIO);
-        assertThatThrownBy(() -> sala.avancar(INICIO)).isInstanceOf(TransicaoInvalidaException.class);
+        assertThat(sala.possuiTransicaoPendente(INICIO.plusSeconds(9))).isFalse();
+        sala.atualizarPeloRelogio(INICIO.plusSeconds(9));
+        assertThat(sala.getStatus()).isEqualTo(StatusSala.PERGUNTA_ATIVA);
     }
 
     @Test
     void naoPermiteIniciarDuasVezes() {
         sala.iniciar(INICIO);
-        assertThatThrownBy(() -> sala.iniciar(INICIO)).isInstanceOf(TransicaoInvalidaException.class);
-    }
-
-    @Test
-    void anfitriaoPodeEncerrarNoMeioDeUmaPergunta() {
-        sala.iniciar(INICIO);
-        sala.encerrarPartida();
-        assertThat(sala.getStatus()).isEqualTo(StatusSala.FINALIZADA);
-        assertThat(sala.tempoRestanteMs(INICIO)).isZero();
-    }
-
-    @Test
-    void naoPermiteEncerrarDuasVezes() {
-        sala.encerrarPartida();
-        assertThatThrownBy(sala::encerrarPartida).isInstanceOf(TransicaoInvalidaException.class);
+        assertThatThrownBy(() -> sala.iniciar(INICIO)).isInstanceOf(NegocioException.class);
     }
 
     private static Pergunta pergunta(String enunciado, int segundos) {

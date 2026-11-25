@@ -28,7 +28,7 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(rotas -> rotas
-                        .requestMatchers("/api/auth/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/error")
+                        .requestMatchers("/api/auth/**", "/error")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/salas/*/jogadores", "/api/salas/*/respostas").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/salas/*/estado", "/api/salas/*/ranking").permitAll()
