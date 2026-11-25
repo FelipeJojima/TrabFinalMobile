@@ -14,9 +14,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
 
 /** Executa uma partida completa pela API REST e verifica as regras de validação e segurança. */
 @SpringBootTest(properties = "app.seed.enabled=false")
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 @Import(RelogioDeTesteConfig.class)
 class FluxoPartidaIntegrationTest extends ApiIntegrationTest {

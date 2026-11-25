@@ -1,5 +1,6 @@
 package br.edu.quizmultiplayer.data;
 
+import android.util.Log;
 import androidx.annotation.NonNull;
 import br.edu.quizmultiplayer.data.remote.modelo.ErroResponse;
 import com.google.gson.Gson;
@@ -17,6 +18,9 @@ import retrofit2.Response;
  */
 public class ExecutorApi {
 
+    /** Filtre o Logcat por esta tag para ver o motivo técnico de cada falha de rede. */
+    private static final String TAG = "QuizApi";
+
     private final Gson gson;
 
     public ExecutorApi(Gson gson) {
@@ -30,17 +34,24 @@ public class ExecutorApi {
                 if (response.isSuccessful()) {
                     retorno.aoConcluir(Resultado.sucesso(response.body()));
                 } else {
-                    retorno.aoConcluir(Resultado.erro(extrairMensagem(response), response.code()));
+                    String mensagem = extrairMensagem(response);
+                    Log.w(TAG, "HTTP " + response.code() + " em " + descrever(call) + ": " + mensagem);
+                    retorno.aoConcluir(Resultado.erro(mensagem, response.code()));
                 }
             }
 
             @Override
             public void onFailure(@NonNull Call<T> call, @NonNull Throwable erro) {
                 if (!call.isCanceled()) {
+                    Log.w(TAG, "Falha de rede em " + descrever(call), erro);
                     retorno.aoConcluir(Resultado.erro(mensagemDeFalha(erro)));
                 }
             }
         });
+    }
+
+    private static String descrever(Call<?> chamada) {
+        return chamada.request().method() + " " + chamada.request().url().encodedPath();
     }
 
     private String extrairMensagem(Response<?> response) {

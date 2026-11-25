@@ -6,20 +6,21 @@ O projeto tem duas partes: um app Android nativo escrito em Java e uma API REST 
 
 ## Execução rápida
 
-Com o JDK 17 e o Android Studio instalados:
+Com o JDK 17, o PostgreSQL e o Android Studio instalados:
 
-1. Suba a API:
+1. Crie o usuário e os bancos no PostgreSQL (só na primeira vez; veja a seção 7.1).
+2. Suba a API:
 
    ```bash
    cd backend
    ./mvnw spring-boot:run        # no Windows: mvnw.cmd spring-boot:run
    ```
 
-2. Espere aparecer `Started QuizApiApplication` no terminal.
-3. No Android Studio, abra a pasta `android/`, espere o Gradle sincronizar, escolha um emulador e clique em Run.
-4. No app, toque em "Sou anfitrião" e entre com `demo@quiz.com` / `123456`.
+3. Espere aparecer `Started QuizApiApplication` no terminal.
+4. No Android Studio, abra a pasta `android/`, espere o Gradle sincronizar, escolha um emulador e clique em Run.
+5. No app, toque em "Sou anfitrião" e entre com `demo@quiz.com` / `123456`.
 
-Os detalhes de cada passo, a execução com Docker e o uso de um celular físico estão na seção 7.
+Os detalhes de cada passo e o uso de um celular físico estão na seção 7.
 
 ## 1. Funcionalidades
 
@@ -43,11 +44,10 @@ Um acerto imediato vale 1000 pontos e um acerto no último instante vale 500, co
 
 | Parte | O que foi usado |
 |---|---|
-| Back-end | Java 17, Spring Boot 3.3.4 (Spring Web com Tomcat embutido, Spring Data JPA com Hibernate, Bean Validation, Spring Security), JJWT 0.12.6 para os tokens, BCrypt para as senhas |
-| Banco de dados | H2 em memória para desenvolvimento; PostgreSQL 16 no Docker |
+| Back-end | Java 17, Spring Boot 3.3.4 (Spring Web com Tomcat embutido, Spring Data JPA com Hibernate, Bean Validation, Spring Security), JJWT 0.12.6 para os tokens, BCrypt para as senhas, AES-256-GCM (`javax.crypto`, da própria JDK) para guardar o segredo do JWT |
+| Banco de dados | PostgreSQL, tanto para rodar a API quanto para os testes automatizados (em bancos separados) |
 | Build do back-end | Maven 3.9.9, pelo Maven Wrapper (`mvnw`) incluído no projeto |
 | Testes do back-end | JUnit 5, AssertJ, MockMvc e Spring Boot Test |
-| Contêineres | Docker com build em dois estágios (`maven:3.9-eclipse-temurin-17` compila, `eclipse-temurin:17-jre` executa) e Docker Compose |
 | App Android | Java, Views com layouts XML e ViewBinding, Material Components 1.12, AppCompat 1.7, RecyclerView, ViewModel e LiveData (Lifecycle 2.8.5) |
 | Rede no app | Retrofit 2.11 com conversor Gson e OkHttp 4.12 |
 | Build do app | Gradle 8.7 pelo Gradle Wrapper, Android Gradle Plugin 8.5.2, `minSdk` 24 e `targetSdk` 34; testes com JUnit 4 |
@@ -106,6 +106,7 @@ Os controllers não acessam o banco nem conhecem as entidades: recebem um DTO, c
 | `Sala` | `salas` | Usa um quiz e tem um anfitrião. Código único de 6 caracteres; guarda o status, a pergunta atual, quando ela começou e quando o resultado começou |
 | `Jogador` | `jogadores` | Pertence a uma sala. Token único; o apelido é único dentro da sala |
 | `Resposta` | `respostas` | Liga jogador, pergunta e alternativa, com o tempo gasto e os pontos. Única por par (jogador, pergunta) |
+| `SegredoArmazenado` | `segredos` | Segredos da aplicação, sempre criptografados. Hoje guarda só o segredo que assina os JWT |
 
 Perguntas e alternativas são salvas e removidas junto com o quiz (`cascade = ALL` e `orphanRemoval`). As chaves estrangeiras mais consultadas têm índices próprios (`idx_quizzes_autor`, `idx_perguntas_quiz`, `idx_alternativas_pergunta`, `idx_salas_quiz` e `idx_respostas_pergunta`), porque o PostgreSQL não os cria sozinho.
 
@@ -125,7 +126,17 @@ A API não guarda sessão (`SessionCreationPolicy.STATELESS`) e não usa cookies
 
 Os jogadores não têm conta. Ao entrar numa sala, cada um recebe um token aleatório (UUID), que o app envia no cabeçalho `X-Jogador-Token`. As rotas de jogador são públicas no Spring Security, e o próprio serviço confere se o token pertence à sala.
 
-O segredo do JWT vem da variável `JWT_SECRET`. Só o perfil `dev` tem um valor padrão; em qualquer outro perfil, a API se recusa a iniciar se o segredo estiver ausente ou tiver menos de 32 bytes.
+O segredo que assina os tokens não fica no código nem em variável de ambiente. Na primeira vez que a API sobe, o `GerenciadorSegredoJwt` gera 32 bytes aleatórios com `SecureRandom`, criptografa com AES-256 no modo GCM (classe `CriptografiaAes`) e grava o resultado na tabela `segredos`. Nas inicializações seguintes, a API lê esse valor e o descriptografa. Assim o segredo nunca aparece no repositório, não fica legível no banco e continua o mesmo entre reinícios, então os logins não se perdem.
+
+A criptografia usa uma chave mestra de 32 bytes, que vem da variável `CHAVE_MESTRA` (em Base64) e nunca é gravada no banco. Quem tiver só uma cópia do banco vê um valor ilegível; para descriptografá-lo, também precisaria da chave mestra. O modo GCM, além de esconder o conteúdo, detecta qualquer alteração: se o valor no banco for modificado, ou se a chave mestra for outra, a descriptografia falha e a API se recusa a iniciar. Cada criptografia usa um IV aleatório novo, guardado junto com o valor.
+
+Só o perfil `dev` tem uma chave mestra padrão. Em qualquer outro perfil, a API não inicia se `CHAVE_MESTRA` estiver ausente ou não tiver exatamente 32 bytes. Para gerar uma chave:
+
+```bash
+openssl rand -base64 32
+```
+
+Se a chave mestra for perdida ou trocada, o segredo guardado não pode mais ser lido. Para recomeçar, basta apagar a linha da tabela (`DELETE FROM segredos WHERE nome = 'jwt';`): a API gera um segredo novo na próxima inicialização, e os anfitriões precisam fazer login de novo.
 
 ### Validação e erros
 
@@ -175,9 +186,9 @@ O código da sala tem 6 caracteres sorteados com `SecureRandom` de um alfabeto s
 
 ### Perfis e dados de demonstração
 
-Sem configuração, a API usa o perfil `dev` (`application-dev.yml`), que traz o segredo de desenvolvimento e cria na primeira execução o usuário `demo@quiz.com`, senha `123456`, com o quiz "Conhecimentos Gerais" de 5 perguntas. Fora do perfil `dev`, essa conta não é criada, porque a senha é pública.
+Sem configuração, a API usa o perfil `dev` (`application-dev.yml`), que traz uma chave mestra de desenvolvimento e cria na primeira execução o usuário `demo@quiz.com`, senha `123456`, com o quiz "Conhecimentos Gerais" de 5 perguntas. Fora do perfil `dev`, essa conta não é criada, porque a senha é pública.
 
-O banco é escolhido por variáveis de ambiente (`DB_URL`, `DB_USER`, `DB_PASSWORD`). Sem elas, a API usa H2 em memória; o Docker Compose as define para usar o PostgreSQL.
+A conexão com o banco vem das variáveis `DB_URL`, `DB_USER` e `DB_PASSWORD`. No perfil `dev`, sem elas, a API usa o PostgreSQL local em `localhost:5432`, banco `quiz`, usuário `quiz` e senha `quiz`. Fora do perfil `dev`, as três variáveis são obrigatórias.
 
 ## 5. O app Android
 
@@ -221,39 +232,40 @@ Códigos de status usados: 200, 201, 204, 400 (validação), 401 (sem login), 40
 
 ## 7. Como executar
 
-Para o back-end, é preciso ter o Docker (opção A) ou apenas o JDK 17 ou mais recente (opção B); o Maven Wrapper dispensa a instalação do Maven. Para o app, é preciso o Android Studio (Koala 2024.1 ou mais recente) com o SDK 34 e um emulador.
+É preciso ter o JDK 17 ou mais recente e o PostgreSQL instalados; o Maven Wrapper dispensa a instalação do Maven. Para o app, é preciso o Android Studio (Koala 2024.1 ou mais recente) com o SDK 34 e um emulador.
 
-A API precisa estar rodando antes de abrir o app, porque todas as telas dependem dela. A ordem é: subir o back-end (7.1 ou 7.2), conferir que ele respondeu (7.3) e só então rodar o app (7.5).
+A API precisa estar rodando antes de abrir o app, porque todas as telas dependem dela. A ordem é: preparar o banco (7.1, só na primeira vez), subir a API (7.2), conferir que ela respondeu (7.3) e só então rodar o app (7.5).
 
-### 7.1 Back-end com Docker
+### 7.1 Preparar o PostgreSQL
 
-Na raiz do projeto:
+Com o PostgreSQL rodando, crie o usuário e os dois bancos usados pelo projeto. No `psql`, conectado como administrador (por exemplo, `psql -U postgres`):
 
-```bash
-docker compose up --build
+```sql
+CREATE USER quiz WITH PASSWORD 'quiz';
+CREATE DATABASE quiz OWNER quiz;
+CREATE DATABASE quiz_test OWNER quiz;
 ```
 
-O Compose compila a API dentro do contêiner, sobe o PostgreSQL (só depois de o `pg_isready` confirmar que o banco está pronto) e expõe a API em `http://localhost:8080`. O banco não é exposto fora da rede interna do Compose.
+O banco `quiz` guarda os dados do uso normal. O `quiz_test` é usado só pelos testes automatizados e tem as tabelas recriadas do zero a cada execução de `./mvnw test`. As tabelas dos dois bancos são criadas pela própria API; não é preciso rodar nenhum script.
 
-Para parar, use Ctrl+C no terminal ou `docker compose down` em outro terminal. Os dados do PostgreSQL ficam guardados num volume e continuam lá na próxima vez.
-
-Se vocês já tinham rodado uma versão anterior com Docker, apaguem o banco antigo uma vez com `docker compose down -v`, porque algumas colunas mudaram.
-
-### 7.2 Back-end só com o JDK, usando H2 em memória
+### 7.2 Subir a API
 
 ```bash
 cd backend
 ./mvnw spring-boot:run        # no Windows: mvnw.cmd spring-boot:run
 ```
 
-Na primeira execução, o wrapper baixa o Maven e as dependências, o que pode levar alguns minutos. A API está pronta quando o terminal mostra `Started QuizApiApplication`. Para parar, use Ctrl+C; os dados ficam em memória e se perdem ao encerrar.
+Na primeira execução, o wrapper baixa o Maven e as dependências, o que pode levar alguns minutos. A API está pronta quando o terminal mostra `Started QuizApiApplication`. Para parar, use Ctrl+C; os dados continuam no banco.
 
-Também dá para abrir a pasta `backend` no IntelliJ IDEA e executar a classe `QuizApiApplication`.
+Para usar outro endereço, usuário ou senha, defina `DB_URL`, `DB_USER` e `DB_PASSWORD` antes de subir a API. Também dá para abrir a pasta `backend` no IntelliJ IDEA e executar a classe `QuizApiApplication`.
 
-Para rodar fora do perfil `dev`:
+Para rodar fora do perfil `dev`, as variáveis do banco e a chave mestra são obrigatórias:
 
 ```bash
-SPRING_PROFILES_ACTIVE=prod JWT_SECRET="um-segredo-aleatorio-com-32-caracteres-ou-mais" ./mvnw spring-boot:run
+SPRING_PROFILES_ACTIVE=prod \
+DB_URL=jdbc:postgresql://localhost:5432/quiz DB_USER=quiz DB_PASSWORD=quiz \
+CHAVE_MESTRA="$(openssl rand -base64 32)" \
+./mvnw spring-boot:run
 ```
 
 ### 7.3 Conferir se a API está no ar
@@ -266,7 +278,7 @@ curl -X POST http://localhost:8080/api/auth/login \
      -d '{"email":"demo@quiz.com","senha":"123456"}'
 ```
 
-Se o `curl` não conseguir conectar, a API não está rodando ou está em outra porta. A porta padrão é a 8080.
+Se o `curl` não conseguir conectar, a API não está rodando ou está em outra porta. A porta padrão é a 8080. Se a API não chegar a subir e o log citar a conexão com o banco, o PostgreSQL não está rodando ou não aceitou o usuário e a senha.
 
 ### 7.4 Testes do back-end
 
@@ -275,10 +287,12 @@ cd backend
 ./mvnw test
 ```
 
+Os testes usam o perfil `test` (`src/test/resources/application-test.yml`) e o banco `quiz_test` criado em 7.1, então o PostgreSQL precisa estar rodando. Para usar outro endereço, defina `TEST_DB_URL`; o usuário e a senha vêm das mesmas variáveis `DB_USER` e `DB_PASSWORD`.
+
 Os testes cobrem:
 
 - a pontuação, a máquina de estados e as regras de tempo da sala, incluindo a sala sendo conduzida pelo relógio do início ao fim (testes unitários);
-- o JWT (token válido, expirado, adulterado e segredo fraco) e a ausência da conta de demonstração fora do perfil `dev`;
+- o JWT (token válido, expirado, adulterado e segredo fraco), a criptografia do segredo (o valor gravado não revela o conteúdo, cada criptografia usa um IV novo, um valor alterado ou uma chave mestra diferente são recusados) e a geração do segredo na primeira inicialização, com reaproveitamento nas seguintes, além da ausência da conta de demonstração fora do perfil `dev`;
 - uma partida completa pela API com dois jogadores, verificando respostas duplicadas, vazamento da resposta correta e o avanço automático entre as perguntas;
 - com o relógio controlado pelo teste, o tempo restante, a pontuação proporcional ao tempo, a resposta fora do prazo, o anfitrião encerrando uma pergunta (inclusive uma que já tinha encerrado) e o intervalo levando à próxima etapa.
 
@@ -303,41 +317,3 @@ HTTP sem criptografia só é permitido no build de debug (veja `app/src/debug/re
 Para gerar o APK pela linha de comando, rode `cd android && ./gradlew assembleDebug` (no Windows, `gradlew.bat assembleDebug`). O Gradle Wrapper baixa a versão certa do Gradle na primeira execução; é preciso ter o Android SDK instalado (o Android Studio já instala) e a variável `ANDROID_HOME` ou o arquivo `local.properties` apontando para ele.
 
 Os testes do app (`./gradlew test`) cobrem a validação dos formulários e os cálculos de tempo.
-
-## 8. Roteiro de demonstração
-
-Com dois emuladores, ou um emulador e um celular:
-
-1. No aparelho 1, toque em "Sou anfitrião", entre com `demo@quiz.com` / `123456` e toque em "Abrir sala" no quiz de exemplo. Anote o código.
-2. No aparelho 2, toque em "Entrar numa sala" e digite o código e um apelido. O nome aparece no lobby do anfitrião.
-3. No aparelho 1, toque em "Iniciar partida". Os dois aparelhos veem a mesma pergunta e a mesma contagem.
-4. No aparelho 2, escolha uma alternativa. Quando todos respondem, ou o tempo acaba, os dois veem o resultado.
-5. As perguntas seguintes abrem sozinhas, 5 segundos depois de cada resultado, até o ranking final.
-
-Ao testar com emuladores, mantenham todos visíveis lado a lado: se um emulador for minimizado ou o aparelho for bloqueado, o app para de consultar o servidor e só se atualiza quando volta a ficar visível.
-
-Com um único emulador, dá para simular jogadores pelo terminal com `curl` (ou com Postman ou Insomnia):
-
-```bash
-# entrar na sala
-curl -X POST http://localhost:8080/api/salas/ABC123/jogadores \
-     -H "Content-Type: application/json" -d '{"apelido":"Robo"}'
-
-# consultar o estado (use o token devolvido acima)
-curl http://localhost:8080/api/salas/ABC123/estado -H "X-Jogador-Token: <token>"
-
-# responder (pegue o id da alternativa no estado)
-curl -X POST http://localhost:8080/api/salas/ABC123/respostas \
-     -H "Content-Type: application/json" -H "X-Jogador-Token: <token>" \
-     -d '{"alternativaId": 12}'
-```
-
-## 9. Limitações e próximos passos
-
-- A sincronização usa polling de 1 segundo, que é simples e totalmente REST. WebSocket ou Server-Sent Events enviariam as mudanças na hora e reduziriam as requisições.
-- O esquema do banco é gerado pelo Hibernate. Em produção, o ideal seria versioná-lo com Flyway.
-- O token do anfitrião fica em `SharedPreferences` sem criptografia. Em produção, o ideal é protegê-lo com uma chave do Android Keystore.
-- O app usa Gson, que preenche os campos por reflexão e não valida campos obrigatórios, então uma resposta malformada da API só seria percebida quando o campo fosse usado.
-- Para mudar um quiz já jogado, é preciso criar um novo, porque o original fica bloqueado para preservar o histórico de respostas.
-- Se um jogador fechar o app no meio da partida, as perguntas seguintes esperam o tempo inteiro, porque o encerramento antecipado só acontece quando todos os jogadores da sala respondem.
-- O anfitrião não pode encerrar a partida antes da última pergunta.

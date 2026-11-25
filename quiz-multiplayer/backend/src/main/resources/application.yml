@@ -6,12 +6,12 @@ spring:
     name: quiz-api
   profiles:
     # Sem perfil informado, usa "dev" (segredo de desenvolvimento em application-dev.yml).
-    # Em produção: SPRING_PROFILES_ACTIVE=prod e JWT_SECRET definidos; sem o segredo a API não sobe.
+    # Fora do perfil dev, CHAVE_MESTRA e as variáveis do banco são obrigatórias; sem elas a API não sobe.
     default: dev
   datasource:
-    # Sem variáveis de ambiente usa H2 em memória; no Docker usa PostgreSQL.
-    url: ${DB_URL:jdbc:h2:mem:quizdb;DB_CLOSE_DELAY=-1}
-    username: ${DB_USER:sa}
+    # PostgreSQL. Fora do perfil dev, DB_URL, DB_USER e DB_PASSWORD são obrigatórios.
+    url: ${DB_URL:}
+    username: ${DB_USER:}
     password: ${DB_PASSWORD:}
   jpa:
     open-in-view: false
@@ -23,9 +23,12 @@ spring:
 
 app:
   jwt:
-    # Sem valor padrão de propósito: fora do perfil dev, JWT_SECRET é obrigatório.
-    secret: ${JWT_SECRET:}
     validade-horas: 12
+  seguranca:
+    # Chave que criptografa os segredos guardados no banco (como o que assina os JWT).
+    # 32 bytes aleatórios em Base64, gerados por exemplo com: openssl rand -base64 32
+    # Sem valor padrão de propósito: fora do perfil dev, CHAVE_MESTRA é obrigatória.
+    chave-mestra: ${CHAVE_MESTRA:}
   seed:
     # Cria o usuário demo@quiz.com com senha conhecida: ligado apenas no perfil dev.
     enabled: false

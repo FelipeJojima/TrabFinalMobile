@@ -1,6 +1,14 @@
 # Perfil de desenvolvimento (ativo por padrão). Não use em produção.
+spring:
+  datasource:
+    # PostgreSQL instalado na própria máquina (veja "Como executar" no README).
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/quiz}
+    username: ${DB_USER:quiz}
+    password: ${DB_PASSWORD:quiz}
+
 app:
-  jwt:
-    secret: ${JWT_SECRET:segredo-apenas-para-desenvolvimento-local-0123456789}
+  seguranca:
+    # Chave mestra de desenvolvimento. Em produção, use outra, definida em CHAVE_MESTRA.
+    chave-mestra: ${CHAVE_MESTRA:8fD4q4JjU9CO+8edcs0wGpTvWPAJ25K4i2fa7LpUYls=}
   seed:
     enabled: true

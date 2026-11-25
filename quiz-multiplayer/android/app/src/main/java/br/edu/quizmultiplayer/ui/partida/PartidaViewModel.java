@@ -27,6 +27,11 @@ public class PartidaViewModel extends ViewModel {
 
     private static final long INTERVALO_POLLING_MS = 1_000L;
     private static final int HTTP_CONFLITO = 409;
+    /**
+     * Uma falha isolada no polling é corrigida pela consulta seguinte, um segundo depois, e não
+     * merece alarme. O aviso de conexão instável só aparece depois de falhas seguidas.
+     */
+    private static final int FALHAS_ATE_AVISAR = 3;
 
     private final String codigo;
     private final Papel papel;
@@ -48,6 +53,7 @@ public class PartidaViewModel extends ViewModel {
      */
     private int cicloDePolling;
     private boolean atualizando;
+    private int falhasSeguidas;
 
     public PartidaViewModel(String codigo, Papel papel, SalaRepository repository) {
         this.codigo = codigo;
@@ -103,8 +109,9 @@ public class PartidaViewModel extends ViewModel {
 
     private void aplicarConsulta(Resultado<EstadoSala> resultado) {
         if (resultado.isSucesso()) {
+            falhasSeguidas = 0;
             aplicarEstado(resultado.getDados());
-        } else {
+        } else if (++falhasSeguidas >= FALHAS_ATE_AVISAR) {
             erroConexao.setValue(resultado.getMensagemErro());
         }
     }

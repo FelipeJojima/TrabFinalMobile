@@ -17,7 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
- * Utilitários comuns aos testes de integração. O banco H2 em memória e o relógio ajustável são
+ * Utilitários comuns aos testes de integração. O banco de testes e o relógio ajustável são
  * compartilhados entre as classes de teste, por isso cada teste usa e-mails próprios e só
  * depende de tempos relativos.
  */

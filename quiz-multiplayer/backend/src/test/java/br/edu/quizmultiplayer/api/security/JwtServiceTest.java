@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import br.edu.quizmultiplayer.api.domain.Usuario;
 import br.edu.quizmultiplayer.api.support.RelogioAjustavel;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -12,7 +13,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 class JwtServiceTest {
 
-    private static final String SEGREDO = "segredo-de-teste-com-mais-de-32-caracteres";
+    private static final byte[] SEGREDO = "segredo-de-teste-com-mais-de-32-bytes".getBytes(StandardCharsets.UTF_8);
 
     private final RelogioAjustavel relogio = new RelogioAjustavel(Instant.parse("2026-01-01T12:00:00Z"));
     private final JwtService service = new JwtService(SEGREDO, 12, relogio);
@@ -38,9 +39,9 @@ class JwtServiceTest {
     }
 
     @Test
-    void segredoAusenteOuCurtoImpedeAInicializacao() {
-        assertThatThrownBy(() -> new JwtService("", 12, relogio)).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> new JwtService("curto", 12, relogio)).isInstanceOf(IllegalStateException.class);
+    void segredoAusenteOuCurtoEhRecusado() {
+        assertThatThrownBy(() -> new JwtService(new byte[0], 12, relogio)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> new JwtService(new byte[16], 12, relogio)).isInstanceOf(IllegalStateException.class);
     }
 
     private static Usuario usuarioComId(Long id) {

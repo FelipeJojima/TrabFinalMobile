@@ -13,9 +13,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
 
 /** Regras que dependem do tempo, testadas com um relógio que só anda quando o teste manda. */
 @SpringBootTest(properties = "app.seed.enabled=false")
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 @Import(RelogioDeTesteConfig.class)
 class TempoDaPerguntaIntegrationTest extends ApiIntegrationTest {
