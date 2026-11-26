@@ -53,3 +53,26 @@ dependencies {
 
     testImplementation 'junit:junit:4.13.2'
 }
+
+// Configura automaticamente a ponte ADB para porta 8080 ao clicar em "Run" no Android Studio.
+// Garante conexao transparente para celulares no cabo USB e para emuladores.
+tasks.register("setupAdbReverse") {
+    doLast {
+        try {
+            def adb = android.adbExecutable.absolutePath
+            exec {
+                commandLine adb, 'reverse', 'tcp:8080', 'tcp:8080'
+                ignoreExitValue = true
+            }
+        } catch (Exception e) {
+            println "Aviso: Nao foi possivel executar adb reverse: ${e.message}"
+        }
+    }
+}
+
+afterEvaluate {
+    tasks.matching { it.name.startsWith("install") || it.name.startsWith("assemble") }.configureEach { task ->
+        task.dependsOn("setupAdbReverse")
+    }
+}
+
