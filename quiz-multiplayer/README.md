@@ -1,101 +1,56 @@
-# Quiz Multiplayer
+# Quiz Multiplayer – Documentação técnica
 
-Jogo de perguntas e respostas em tempo real. O anfitrião cria quizzes e abre uma sala; os jogadores entram pelo celular com um código curto e respondem ao mesmo tempo. Quem acerta mais rápido pontua mais, e o ranking é atualizado a cada pergunta.
+**Trabalho Final – Desenvolvimento Mobile**
 
-O projeto tem duas partes: um app Android nativo escrito em Java e uma API REST em Java com Spring Boot, que se comunicam por HTTP com JSON.
+- **Integrantes:** Felipe Kenji Nishioka Jojima e Vinicius Giroti
+- **Professor(a):** Allan Rodrigo Leite
 
-## Execução rápida
+Este documento complementa o [README principal](../README.md), que apresenta o trabalho, as funcionalidades, as tecnologias e os passos básicos de execução. Aqui estão os detalhes de implementação do back-end e do aplicativo, a referência completa da API e as opções de configuração.
 
-Com o JDK 17, o PostgreSQL e o Android Studio instalados:
+## 1. Organização do código
 
-1. Crie o usuário e os bancos no PostgreSQL (só na primeira vez; veja a seção 7.1).
-2. Suba a API:
+O projeto tem duas pastas independentes: `backend/` (API Spring Boot, build com Maven) e `android/` (aplicativo, build com Gradle).
 
-   ```bash
-   cd backend
-   ./mvnw spring-boot:run        # no Windows: mvnw.cmd spring-boot:run
-   ```
+**Back-end** – pacotes em `backend/src/main/java/br/edu/quizmultiplayer/api/`:
 
-3. Espere aparecer `Started QuizApiApplication` no terminal.
-4. No Android Studio, abra a pasta `android/`, espere o Gradle sincronizar, escolha um emulador e clique em Run.
-5. No app, toque em "Sou anfitrião" e entre com `demo@quiz.com` / `123456`.
-
-Os detalhes de cada passo e o uso de um celular físico estão na seção 7.
-
-## 1. Funcionalidades
-
-O anfitrião precisa de uma conta. Ele pode:
-
-- se cadastrar e fazer login (a API devolve um JWT);
-- criar, editar e excluir quizzes, com 2 a 4 alternativas por pergunta e tempo de 5 a 120 s;
-- abrir uma sala, acompanhar quem entrou, iniciar a partida e, se quiser, encerrar uma pergunta antes do tempo. O restante da partida segue sozinho;
-- ver, depois de cada pergunta, quantos votos cada alternativa recebeu.
-
-O jogador não precisa de cadastro. Ele pode:
-
-- entrar numa sala com o código de 6 caracteres e um apelido;
-- responder às perguntas com uma contagem regressiva sincronizada com o servidor;
-- ver o resultado de cada pergunta (acerto, pontos e posição), que fica 5 segundos na tela de todos, com contagem até a próxima. Se todos os jogadores da sala responderem antes do tempo, o resultado aparece na hora;
-- ver o ranking final com pódio.
-
-Um acerto imediato vale 1000 pontos e um acerto no último instante vale 500, com os valores intermediários proporcionais ao tempo. Erro ou falta de resposta vale 0. O tempo de resposta é medido pelo servidor, nunca informado pelo app.
-
-## 2. Tecnologias
-
-| Parte | O que foi usado |
+| Pacote | Conteúdo |
 |---|---|
-| Back-end | Java 17, Spring Boot 3.3.4 (Spring Web com Tomcat embutido, Spring Data JPA com Hibernate, Bean Validation, Spring Security), JJWT 0.12.6 para os tokens, BCrypt para as senhas, AES-256-GCM (`javax.crypto`, da própria JDK) para guardar o segredo do JWT |
-| Banco de dados | PostgreSQL, tanto para rodar a API quanto para os testes automatizados (em bancos separados) |
-| Build do back-end | Maven 3.9.9, pelo Maven Wrapper (`mvnw`) incluído no projeto |
-| Testes do back-end | JUnit 5, AssertJ, MockMvc e Spring Boot Test |
-| App Android | Java, Views com layouts XML e ViewBinding, Material Components 1.12, AppCompat 1.7, RecyclerView, ViewModel e LiveData (Lifecycle 2.8.5) |
-| Rede no app | Retrofit 2.11 com conversor Gson e OkHttp 4.12 |
-| Build do app | Gradle 8.7 pelo Gradle Wrapper, Android Gradle Plugin 8.5.2, `minSdk` 24 e `targetSdk` 34; testes com JUnit 4 |
+| `config` | `Clock` da aplicação e dados de demonstração |
+| `controller` | Endpoints REST, que apenas recebem e devolvem DTOs |
+| `domain` | Entidades JPA e regras de estado (`Sala`, `StatusSala`...) |
+| `dto` | Records de entrada e saída, com Bean Validation |
+| `exception` | `NegocioException` e o tratamento global de erros |
+| `repository` | Interfaces Spring Data JPA |
+| `security` | JWT, filtro de autenticação e configuração do Spring Security |
+| `service` | Regras de negócio (pontuação, partida, quizzes...) |
 
-## 3. Arquitetura
+**Aplicativo** – pacotes em `android/app/src/main/java/br/edu/quizmultiplayer/`:
 
-```
-┌──────────────────────────┐        HTTP/JSON (REST)        ┌──────────────────────────────┐
-│  App Android (Java)      │ ─────────────────────────────▶ │  API Spring Boot             │
-│                          │   polling de 1 s no estado     │                              │
-│  Activity → ViewModel →  │ ◀───────────────────────────── │  Controller → Service →      │
-│  Repository → Retrofit   │                                │  Repository (JPA) → Banco    │
-└──────────────────────────┘                                └──────────────────────────────┘
-```
+| Pacote | Conteúdo |
+|---|---|
+| `data` | Retrofit, modelos da API, sessão e repositórios |
+| `di` | Container de dependências (injeção manual) |
+| `ui` | Uma Activity e um ViewModel por tela, agrupados em `auth`, `editor`, `entrar`, `inicio`, `partida` e `quizzes` |
+| `util` | Cálculos de tempo, eventos únicos e fábrica de ViewModels |
 
-O servidor é a fonte da verdade: ele decide qual pergunta está ativa, quanto tempo falta, se a resposta chegou no prazo e quanto ela vale. O app só exibe o estado e envia ações, o que evita trapaças e problemas com relógios diferentes entre celulares.
+## 2. Back-end
 
-Cada sala passa pelos estados abaixo. As transições permitidas ficam no `enum StatusSala`, e a entidade `Sala` recusa qualquer outra com uma `NegocioException` de conflito (HTTP 409).
+### 2.1 Responsabilidades das camadas
 
-```mermaid
-stateDiagram-v2
-    [*] --> AGUARDANDO_JOGADORES: anfitrião abre a sala
-    AGUARDANDO_JOGADORES --> PERGUNTA_ATIVA: iniciar
-    PERGUNTA_ATIVA --> RESULTADO_PERGUNTA: tempo esgotado / todos responderam / anfitrião encerra
-    RESULTADO_PERGUNTA --> PERGUNTA_ATIVA: fim do intervalo de 5 s
-    RESULTADO_PERGUNTA --> FINALIZADA: fim do intervalo da última pergunta
-    FINALIZADA --> [*]
-```
+Os controllers não acessam o banco nem conhecem as entidades: recebem um DTO, chamam um serviço e devolvem outro DTO. As regras que dependem apenas do estado de uma sala (transições, tempo restante, o que fazer quando o prazo vence) ficam na própria entidade `Sala`; o que envolve várias entidades ou o banco fica nos serviços. A montagem da resposta de estado, que decide o que pode ou não ser mostrado ao app, fica no `EstadoSalaAssembler`.
 
-## 4. O back-end por dentro
+### 2.2 Estados da sala
 
-### Pacotes
+As transições permitidas ficam no `enum StatusSala`, e a entidade `Sala` recusa qualquer outra com uma `NegocioException` de conflito (HTTP 409):
 
-```
-backend/src/main/java/br/edu/quizmultiplayer/api/
-├── config/       Clock e dados de demonstração
-├── controller/   Endpoints REST (apenas recebem e devolvem DTOs)
-├── domain/       Entidades JPA e regras de estado (Sala, StatusSala...)
-├── dto/          Records de entrada e saída, com Bean Validation
-├── exception/    NegocioException e o handler global de erros
-├── repository/   Interfaces Spring Data JPA
-├── security/     JWT, filtro de autenticação e configuração do Spring Security
-└── service/      Regras de negócio (pontuação, partida, quizzes...)
-```
+| De | Para | Quando |
+|---|---|---|
+| `AGUARDANDO_JOGADORES` | `PERGUNTA_ATIVA` | O anfitrião inicia a partida |
+| `PERGUNTA_ATIVA` | `RESULTADO_PERGUNTA` | O tempo acaba, todos respondem ou o anfitrião encerra a pergunta |
+| `RESULTADO_PERGUNTA` | `PERGUNTA_ATIVA` | Fim do intervalo de 5 s, se houver próxima pergunta |
+| `RESULTADO_PERGUNTA` | `FINALIZADA` | Fim do intervalo da última pergunta |
 
-Os controllers não acessam o banco nem conhecem as entidades: recebem um DTO, chamam um serviço e devolvem outro DTO. As regras que dependem só do estado de uma sala (transições, tempo restante, o que fazer quando o relógio vence) ficam na própria entidade `Sala`; o que envolve várias entidades ou o banco fica nos serviços. A montagem da resposta de estado, que decide o que pode ou não ser mostrado ao app, fica separada no `EstadoSalaAssembler`.
-
-### Modelo de dados
+### 2.3 Modelo de dados
 
 | Entidade | Tabela | Relações e restrições |
 |---|---|---|
@@ -103,46 +58,36 @@ Os controllers não acessam o banco nem conhecem as entidades: recebem um DTO, c
 | `Quiz` | `quizzes` | Pertence a um usuário. Tem perguntas ordenadas pelo campo `ordem` |
 | `Pergunta` | `perguntas` | Pertence a um quiz. Tem alternativas ordenadas e o tempo limite em segundos |
 | `Alternativa` | `alternativas` | Pertence a uma pergunta e indica se é a correta |
-| `Sala` | `salas` | Usa um quiz e tem um anfitrião. Código único de 6 caracteres; guarda o status, a pergunta atual, quando ela começou e quando o resultado começou |
-| `Jogador` | `jogadores` | Pertence a uma sala. Token único; o apelido é único dentro da sala |
+| `Sala` | `salas` | Usa um quiz e tem um anfitrião. Código único de 6 caracteres; guarda o status, a pergunta atual e quando a etapa atual começou |
+| `Jogador` | `jogadores` | Pertence a uma sala. Token único; apelido único dentro da sala |
 | `Resposta` | `respostas` | Liga jogador, pergunta e alternativa, com o tempo gasto e os pontos. Única por par (jogador, pergunta) |
-| `SegredoArmazenado` | `segredos` | Segredos da aplicação, sempre criptografados. Hoje guarda só o segredo que assina os JWT |
+| `SegredoArmazenado` | `segredos` | Segredos da aplicação, sempre criptografados. Hoje guarda apenas o segredo do JWT |
 
-Perguntas e alternativas são salvas e removidas junto com o quiz (`cascade = ALL` e `orphanRemoval`). As chaves estrangeiras mais consultadas têm índices próprios (`idx_quizzes_autor`, `idx_perguntas_quiz`, `idx_alternativas_pergunta`, `idx_salas_quiz` e `idx_respostas_pergunta`), porque o PostgreSQL não os cria sozinho.
+Perguntas e alternativas são salvas e removidas junto com o quiz (`cascade = ALL` e `orphanRemoval`). Um quiz que já foi usado em alguma sala não pode ser editado nem excluído (409), porque as respostas guardadas apontam para as perguntas dele.
 
-Um quiz que já foi usado em alguma sala não pode ser editado nem excluído (a API responde 409), porque as respostas guardadas apontam para as perguntas dele.
+### 2.4 Persistência
 
-### Persistência
+- O esquema é gerado pelo Hibernate (`ddl-auto: update`).
+- O `open-in-view` está desligado: as associações *lazy* só são lidas dentro dos serviços, em transações explícitas.
+- `default_batch_fetch_size: 50` carrega coleções em lotes, evitando uma consulta por pergunta ao montar um quiz.
+- As chaves estrangeiras mais consultadas têm índices próprios (`idx_quizzes_autor`, `idx_perguntas_quiz`, `idx_alternativas_pergunta`, `idx_salas_quiz`, `idx_respostas_pergunta`), pois o PostgreSQL não os cria automaticamente.
+- A lista de quizzes usa uma única consulta com `select new ... count(p)`, e a contagem de votos usa uma consulta agrupada com a projeção `ContagemPorAlternativa`.
 
-O esquema é gerado pelo Hibernate (`ddl-auto: update`). O `open-in-view` está desligado, então as associações carregadas sob demanda só são lidas dentro dos serviços, em transações explícitas, e nunca durante a escrita da resposta HTTP. O `default_batch_fetch_size: 50` faz o Hibernate carregar coleções em lotes, o que evita uma consulta por pergunta ao montar um quiz.
+### 2.5 Segurança
 
-A lista de quizzes do anfitrião vem de uma única consulta com `select new ... count(p)`, que já traz o total de perguntas sem carregá-las. Os votos de cada alternativa vêm de uma consulta agrupada que preenche a projeção `ContagemPorAlternativa`.
+**Anfitrião.** JWT assinado com HMAC-SHA256 (JJWT), com o id do usuário no `subject`, o nome numa claim e validade de 12 horas. O `JwtAuthFilter` lê o cabeçalho `Authorization: Bearer ...` e registra o id como principal, recebido nos controllers com `@AuthenticationPrincipal Long usuarioId`. A API é *stateless* e não usa cookies, por isso o CSRF está desligado. Sem token válido, a resposta é 401 (pelo `JsonAuthenticationEntryPoint`); com token válido, cada serviço ainda confere se o recurso pertence ao usuário e responde 403 se não pertencer.
 
-### Segurança
+**Jogador.** Ao entrar numa sala, recebe um token aleatório (UUID), enviado no cabeçalho `X-Jogador-Token`. As rotas de jogador são públicas no Spring Security, e o serviço confere se o token pertence à sala.
 
-A autenticação do anfitrião usa JWT assinado com HMAC-SHA256 pela biblioteca JJWT. O token leva o id do usuário como `subject` e o nome numa claim, e vale 12 horas. O `JwtAuthFilter` lê o cabeçalho `Authorization: Bearer ...` e, se o token for válido, registra o id do usuário como principal, que os controllers recebem com `@AuthenticationPrincipal Long usuarioId`.
+**Segredo do JWT.** Na primeira inicialização, o `GerenciadorSegredoJwt` gera 32 bytes com `SecureRandom`, criptografa com AES-256-GCM (`CriptografiaAes`) e grava na tabela `segredos`. Nas inicializações seguintes, o valor é lido e descriptografado. O segredo nunca aparece no repositório, não fica legível no banco e se mantém entre reinícios. Cada criptografia usa um IV aleatório, guardado junto com o valor, e o GCM detecta qualquer alteração: se o valor ou a chave mestra forem outros, a API se recusa a iniciar.
 
-A API não guarda sessão (`SessionCreationPolicy.STATELESS`) e não usa cookies, por isso a proteção CSRF fica desligada. Sem token válido, as rotas do anfitrião devolvem 401 no mesmo formato JSON dos outros erros, pelo `JsonAuthenticationEntryPoint`. Mesmo com token válido, cada serviço confere se o quiz ou a sala pertence ao usuário e responde 403 se não pertencer.
+**Chave mestra.** Vem da variável `CHAVE_MESTRA` (32 bytes em Base64) e nunca é gravada no banco. Só o perfil `dev` tem uma chave padrão; nos demais, a API não inicia sem ela. Para gerar uma chave: `openssl rand -base64 32`. Se a chave for perdida, basta executar `DELETE FROM segredos WHERE nome = 'jwt';`: um novo segredo é gerado na próxima inicialização e os anfitriões precisam fazer login novamente.
 
-Os jogadores não têm conta. Ao entrar numa sala, cada um recebe um token aleatório (UUID), que o app envia no cabeçalho `X-Jogador-Token`. As rotas de jogador são públicas no Spring Security, e o próprio serviço confere se o token pertence à sala.
+### 2.6 Validação e erros
 
-O segredo que assina os tokens não fica no código nem em variável de ambiente. Na primeira vez que a API sobe, o `GerenciadorSegredoJwt` gera 32 bytes aleatórios com `SecureRandom`, criptografa com AES-256 no modo GCM (classe `CriptografiaAes`) e grava o resultado na tabela `segredos`. Nas inicializações seguintes, a API lê esse valor e o descriptografa. Assim o segredo nunca aparece no repositório, não fica legível no banco e continua o mesmo entre reinícios, então os logins não se perdem.
+Os DTOs são `records` com Bean Validation (`@NotBlank`, `@Size`, `@Min`, `@Max`, `@Email`), aplicada também aos itens das listas. O apelido é aparado antes da validação. Regras que envolvem mais de um campo, como "cada pergunta tem exatamente uma alternativa correta", ficam nos serviços e respondem 422.
 
-A criptografia usa uma chave mestra de 32 bytes, que vem da variável `CHAVE_MESTRA` (em Base64) e nunca é gravada no banco. Quem tiver só uma cópia do banco vê um valor ilegível; para descriptografá-lo, também precisaria da chave mestra. O modo GCM, além de esconder o conteúdo, detecta qualquer alteração: se o valor no banco for modificado, ou se a chave mestra for outra, a descriptografia falha e a API se recusa a iniciar. Cada criptografia usa um IV aleatório novo, guardado junto com o valor.
-
-Só o perfil `dev` tem uma chave mestra padrão. Em qualquer outro perfil, a API não inicia se `CHAVE_MESTRA` estiver ausente ou não tiver exatamente 32 bytes. Para gerar uma chave:
-
-```bash
-openssl rand -base64 32
-```
-
-Se a chave mestra for perdida ou trocada, o segredo guardado não pode mais ser lido. Para recomeçar, basta apagar a linha da tabela (`DELETE FROM segredos WHERE nome = 'jwt';`): a API gera um segredo novo na próxima inicialização, e os anfitriões precisam fazer login de novo.
-
-### Validação e erros
-
-Os DTOs são `records` com Bean Validation (`@NotBlank`, `@Size`, `@Min`, `@Max`, `@Email`), inclusive nos itens das listas, para que uma alternativa nula volte como 400 e não como erro interno. O apelido é aparado antes de ser validado, então "  a  " não passa como se tivesse 5 caracteres. Regras que dependem de mais de um campo, como "cada pergunta tem exatamente uma alternativa correta", ficam no serviço e respondem 422.
-
-Os erros de negócio usam uma única `NegocioException`, que já carrega o status HTTP e tem métodos de fábrica com nomes claros: `naoEncontrado` (404), `naoAutorizado` (401), `acessoNegado` (403), `conflito` (409) e `regraViolada` (422). O `GlobalExceptionHandler` (`@RestControllerAdvice`) transforma essas e as demais exceções no mesmo formato de resposta:
+Os erros de negócio usam a `NegocioException`, com métodos de fábrica `naoEncontrado` (404), `naoAutorizado` (401), `acessoNegado` (403), `conflito` (409) e `regraViolada` (422). O `GlobalExceptionHandler` converte todas as exceções para o mesmo formato:
 
 ```json
 {
@@ -154,112 +99,37 @@ Os erros de negócio usam uma única `NegocioException`, que já carrega o statu
 }
 ```
 
-Corpo malformado, cabeçalho ou parâmetro ausente viram 400; violação de restrição do banco vira 409; rota inexistente vira 404; método HTTP errado vira 405; qualquer outra exceção vira 500, com o detalhe registrado só no log do servidor.
+Corpo malformado ou parâmetro ausente geram 400; violação de restrição do banco, 409; rota inexistente, 404; método errado, 405; qualquer outra exceção, 500, com o detalhe registrado apenas no log do servidor.
 
-As criações de quiz e de sala respondem 201 com o cabeçalho `Location`, e a exclusão de quiz responde 204.
+### 2.7 Tempo e andamento da partida
 
-### Tempo e andamento da partida
+O servidor não usa timers nem threads agendadas. A sala guarda apenas quando a etapa atual começou (a pergunta ou o intervalo de resultado). A cada consulta de estado, `Sala.atualizarPeloRelogio` verifica se o prazo venceu e faz a transição correspondente; o intervalo entre perguntas é `Sala.INTERVALO_ENTRE_PERGUNTAS` (5 s).
 
-O servidor não usa timers nem threads agendadas. A sala guarda apenas quando a etapa atual começou: a pergunta ou o intervalo de resultado. A cada consulta de estado, `Sala.atualizarPeloRelogio` verifica se o prazo passou e faz a transição vencida: encerra a pergunta cujo tempo acabou ou, terminado o intervalo de 5 segundos (`Sala.INTERVALO_ENTRE_PERGUNTAS`), abre a próxima pergunta ou finaliza a partida.
+Por isso o `GET /estado` pode alterar a sala, o que foge da convenção de que GET não tem efeitos colaterais. A chamada continua idempotente, pois o resultado depende apenas do relógio: dez consultas seguidas produzem o mesmo estado que uma.
 
-Por isso o `GET /estado` pode alterar o estado da sala, o que foge da regra de que GET não tem efeitos colaterais. É seguro repetir a chamada: o resultado depende só do relógio, então dez consultas seguidas produzem o mesmo estado que uma. Em troca, a partida avança no momento certo mesmo que o anfitrião esteja desconectado.
+A API informa o tempo como `tempoRestanteMs`, e não como um horário absoluto. Entre consultas, o app desconta o tempo decorrido com o relógio monotônico do aparelho, sem depender de o relógio do celular estar certo.
 
-O intervalo entre perguntas existe para que todos os aparelhos recebam o resultado antes da pergunta seguinte, mesmo consultando o servidor só uma vez por segundo. Quem conduz o ritmo é o relógio do servidor, e não um toque do anfitrião.
+### 2.8 Concorrência
 
-A API devolve o tempo como `tempoRestanteMs` (da pergunta ou do intervalo), e não como um horário absoluto. Entre uma consulta e outra, o app desconta o tempo que passou usando o relógio monotônico do aparelho, o que mantém a contagem fluida sem depender do relógio do celular estar certo.
+Respostas e ações do anfitrião carregam a sala com bloqueio pessimista (`@Lock(PESSIMISTIC_WRITE)`, que gera `SELECT ... FOR UPDATE`), sendo processadas uma de cada vez. A consulta de estado é apenas leitura; ela só trava a sala quando precisa fazer uma transição vencida e, nesse caso, relê a sala após obter a trava, pois outra consulta pode ter feito a transição antes. Sem isso, as consultas de todos os aparelhos fariam fila e esgotariam as conexões com o banco.
 
-Todos os serviços recebem um `java.time.Clock` por injeção. Nos testes, ele é trocado por um relógio que só anda quando o teste manda, o que torna as regras de tempo verificáveis com valores exatos.
+A restrição única `(jogador, pergunta)` impede respostas duplicadas mesmo com requisições simultâneas. Encerrar uma pergunta que já encerrou apenas devolve o estado atual. Enquanto a pergunta está aberta, o estado não traz a alternativa correta nem a contagem de votos.
 
-### Concorrência
+### 2.9 Pontuação e código da sala
 
-Respostas e ações do anfitrião carregam a sala com bloqueio pessimista (`SELECT ... FOR UPDATE`, pelo `@Lock(PESSIMISTIC_WRITE)` do Spring Data), então são processadas uma de cada vez. A consulta de estado, feita a cada segundo por todos os aparelhos, é só leitura; ela trava a sala apenas quando precisa fazer uma transição vencida, e nesse caso relê a sala depois de obter a trava, porque outra consulta pode ter feito a transição enquanto esperava. Sem isso, as consultas fariam fila umas atrás das outras e esgotariam as conexões com o banco.
+A pontuação é calculada no `PontuacaoService` como `1000 × (1 − t / limite / 2)`, arredondada, em que `t` é o tempo gasto limitado entre 0 e o tempo limite. O tempo é sempre medido pelo servidor.
 
-A restrição única `(jogador, pergunta)` na tabela de respostas impede respostas duplicadas mesmo que duas requisições cheguem juntas. Se o anfitrião tocar em "Encerrar pergunta" quando ela já encerrou, a API devolve o estado atual, sem erro.
+O código da sala tem 6 caracteres sorteados com `SecureRandom` de um alfabeto sem caracteres ambíguos (sem 0, O, 1 e I). Em caso de colisão, o sorteio é repetido até 10 vezes.
 
-Enquanto a pergunta está aberta, o estado não traz a alternativa correta nem a contagem de votos; os dois só aparecem no resultado.
+### 2.10 Perfis e configuração
 
-### Pontuação e código da sala
+| Variável | Uso | Obrigatória fora do `dev` |
+|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | Perfil ativo (padrão: `dev`) | — |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Conexão com o PostgreSQL | Sim |
+| `CHAVE_MESTRA` | Chave AES do segredo do JWT | Sim |
 
-A pontuação é calculada no `PontuacaoService` como `1000 × (1 − t / limite / 2)`, arredondada, em que `t` é o tempo gasto limitado ao intervalo entre 0 e o tempo limite.
-
-O código da sala tem 6 caracteres sorteados com `SecureRandom` de um alfabeto sem caracteres que se confundem (sem 0, O, 1 e I). Se o código sorteado já existir, o serviço tenta de novo, até 10 vezes.
-
-### Perfis e dados de demonstração
-
-Sem configuração, a API usa o perfil `dev` (`application-dev.yml`), que traz uma chave mestra de desenvolvimento e cria na primeira execução o usuário `demo@quiz.com`, senha `123456`, com o quiz "Conhecimentos Gerais" de 5 perguntas. Fora do perfil `dev`, essa conta não é criada, porque a senha é pública.
-
-A conexão com o banco vem das variáveis `DB_URL`, `DB_USER` e `DB_PASSWORD`. No perfil `dev`, sem elas, a API usa o PostgreSQL local em `localhost:5432`, banco `quiz`, usuário `quiz` e senha `quiz`. Fora do perfil `dev`, as três variáveis são obrigatórias.
-
-## 5. O app Android
-
-```
-android/app/src/main/java/br/edu/quizmultiplayer/
-├── data/         Retrofit, modelos da API, sessão e repositórios
-├── di/           Container de dependências (injeção manual)
-├── ui/           Uma Activity + ViewModel por tela, agrupadas por funcionalidade
-│   └── auth/  editor/  entrar/  inicio/  partida/  quizzes/
-└── util/         Cálculos de tempo, eventos únicos, fábrica de ViewModels
-
-android/app/src/main/res/
-├── layout/       Telas e itens de lista em XML (ViewBinding)
-├── menu/  drawable/  values/  values-night/  xml/
-```
-
-Cada tela tem uma Activity, que só desenha, e um ViewModel, que guarda o estado e sobrevive à rotação. Os repositórios chamam a API pelo Retrofit e entregam à tela um `Resultado` com os dados ou com uma mensagem de erro já pronta para exibir. Na tela da partida, o ViewModel consulta o estado a cada segundo enquanto a tela está visível, e a tela fica sempre ligada durante o jogo.
-
-Toda falha de rede é registrada no Logcat com a tag `QuizApi`, com a rota e o motivo técnico. O aviso de conexão instável só aparece depois de 3 falhas seguidas.
-
-## 6. Endpoints da API
-
-| Método | Rota | Autenticação | Descrição |
-|---|---|---|---|
-| POST | `/api/auth/registro` | — | Cria conta de anfitrião e devolve JWT |
-| POST | `/api/auth/login` | — | Autentica e devolve JWT |
-| GET | `/api/quizzes` | JWT | Lista os quizzes do usuário |
-| GET | `/api/quizzes/{id}` | JWT | Detalha um quiz (com respostas corretas) |
-| POST | `/api/quizzes` | JWT | Cria quiz |
-| PUT | `/api/quizzes/{id}` | JWT | Atualiza quiz ainda não usado em partidas |
-| DELETE | `/api/quizzes/{id}` | JWT | Exclui quiz ainda não usado |
-| POST | `/api/salas` | JWT | Abre sala e devolve o código |
-| POST | `/api/salas/{codigo}/jogadores` | — | Jogador entra e recebe seu token |
-| POST | `/api/salas/{codigo}/iniciar` | JWT | Inicia a partida |
-| POST | `/api/salas/{codigo}/encerrar-pergunta` | JWT | Encerra a pergunta antes do tempo |
-| GET | `/api/salas/{codigo}/estado` | opcional `X-Jogador-Token` | Estado atual (consultado a cada 1 s) |
-| POST | `/api/salas/{codigo}/respostas` | `X-Jogador-Token` | Envia a alternativa escolhida |
-| GET | `/api/salas/{codigo}/ranking` | — | Classificação da sala |
-
-Códigos de status usados: 200, 201, 204, 400 (validação), 401 (sem login), 403 (sem permissão), 404, 405, 409 (conflito ou estado) e 422 (regra de negócio).
-
-## 7. Como executar
-
-É preciso ter o JDK 17 ou mais recente e o PostgreSQL instalados; o Maven Wrapper dispensa a instalação do Maven. Para o app, é preciso o Android Studio (Koala 2024.1 ou mais recente) com o SDK 34 e um emulador.
-
-A API precisa estar rodando antes de abrir o app, porque todas as telas dependem dela. A ordem é: preparar o banco (7.1, só na primeira vez), subir a API (7.2), conferir que ela respondeu (7.3) e só então rodar o app (7.5).
-
-### 7.1 Preparar o PostgreSQL
-
-Com o PostgreSQL rodando, crie o usuário e os dois bancos usados pelo projeto. No `psql`, conectado como administrador (por exemplo, `psql -U postgres`):
-
-```sql
-CREATE USER quiz WITH PASSWORD 'quiz';
-CREATE DATABASE quiz OWNER quiz;
-CREATE DATABASE quiz_test OWNER quiz;
-```
-
-O banco `quiz` guarda os dados do uso normal. O `quiz_test` é usado só pelos testes automatizados e tem as tabelas recriadas do zero a cada execução de `./mvnw test`. As tabelas dos dois bancos são criadas pela própria API; não é preciso rodar nenhum script.
-
-### 7.2 Subir a API
-
-```bash
-cd backend
-./mvnw spring-boot:run        # no Windows: mvnw.cmd spring-boot:run
-```
-
-Na primeira execução, o wrapper baixa o Maven e as dependências, o que pode levar alguns minutos. A API está pronta quando o terminal mostra `Started QuizApiApplication`. Para parar, use Ctrl+C; os dados continuam no banco.
-
-Para usar outro endereço, usuário ou senha, defina `DB_URL`, `DB_USER` e `DB_PASSWORD` antes de subir a API. Também dá para abrir a pasta `backend` no IntelliJ IDEA e executar a classe `QuizApiApplication`.
-
-Para rodar fora do perfil `dev`, as variáveis do banco e a chave mestra são obrigatórias:
+O perfil `dev` usa o PostgreSQL local (`localhost:5432`, banco `quiz`, usuário e senha `quiz`) e cria a conta `demo@quiz.com` / `123456` com o quiz "Conhecimentos Gerais". Fora do `dev`, essa conta não é criada, porque a senha é pública. Exemplo de execução em outro perfil:
 
 ```bash
 SPRING_PROFILES_ACTIVE=prod \
@@ -268,52 +138,43 @@ CHAVE_MESTRA="$(openssl rand -base64 32)" \
 ./mvnw spring-boot:run
 ```
 
-### 7.3 Conferir se a API está no ar
+## 3. Aplicativo Android
 
-Com a API rodando no perfil `dev` (o padrão), um login com a conta de demonstração deve devolver um JSON com o campo `token`:
+Cada tela tem uma Activity, que apenas desenha, e um ViewModel, que guarda o estado e sobrevive à rotação. As dependências são montadas manualmente no pacote `di`. Os repositórios chamam a API pelo Retrofit e entregam à tela um `Resultado` com os dados ou com uma mensagem de erro pronta para exibir.
+
+Na tela da partida, o `PartidaViewModel` consulta o estado a cada segundo enquanto a tela está visível e faz uma consulta imediata após cada ação (iniciar, responder, encerrar pergunta), para que a interface reaja sem esperar o próximo ciclo. A tela permanece ligada durante o jogo.
+
+Falhas de rede são registradas no Logcat com a tag `QuizApi`, com a rota e o motivo técnico. O aviso de conexão instável só aparece após 3 falhas seguidas.
+
+**Endereço da API.** Definido por `apiBaseUrl` em `android/gradle.properties` (padrão `http://127.0.0.1:8080/`) e exposto ao código como `BuildConfig.API_BASE_URL`. Antes de cada build, a tarefa Gradle `setupAdbReverse` executa `adb reverse tcp:8080 tcp:8080` em todos os dispositivos conectados, fazendo o `127.0.0.1:8080` do aparelho apontar para a API no computador. Isso funciona tanto em emuladores quanto em celulares ligados por USB. Para usar um celular pela rede Wi-Fi, troque `apiBaseUrl` pelo IP do computador e libere a porta 8080 no firewall.
+
+O tráfego HTTP sem criptografia é permitido por `res/xml/network_security_config.xml`.
+
+Para gerar o APK pela linha de comando, use `./gradlew assembleDebug` dentro de `android/`; é preciso ter o Android SDK instalado e `ANDROID_HOME` ou `local.properties` apontando para ele.
+
+## 4. Referência da API
+
+| Método | Rota | Autenticação | Descrição |
+|---|---|---|---|
+| POST | `/api/auth/registro` | — | Cria conta de anfitrião e devolve JWT |
+| POST | `/api/auth/login` | — | Autentica e devolve JWT |
+| GET | `/api/quizzes` | JWT | Lista os quizzes do usuário |
+| GET | `/api/quizzes/{id}` | JWT | Detalha um quiz (com respostas corretas) |
+| POST | `/api/quizzes` | JWT | Cria quiz (201 + `Location`) |
+| PUT | `/api/quizzes/{id}` | JWT | Atualiza quiz ainda não usado em partidas |
+| DELETE | `/api/quizzes/{id}` | JWT | Exclui quiz ainda não usado (204) |
+| POST | `/api/salas` | JWT | Abre sala e devolve o código (201 + `Location`) |
+| POST | `/api/salas/{codigo}/jogadores` | — | Jogador entra e recebe seu token |
+| POST | `/api/salas/{codigo}/iniciar` | JWT | Inicia a partida |
+| POST | `/api/salas/{codigo}/encerrar-pergunta` | JWT | Encerra a pergunta antes do tempo |
+| GET | `/api/salas/{codigo}/estado` | `X-Jogador-Token` opcional | Estado atual (consultado a cada 1 s) |
+| POST | `/api/salas/{codigo}/respostas` | `X-Jogador-Token` | Envia a alternativa escolhida |
+| GET | `/api/salas/{codigo}/ranking` | — | Classificação da sala |
+
+Para conferir se a API está no ar, faça login com a conta de demonstração; a resposta deve conter o campo `token`:
 
 ```bash
 curl -X POST http://localhost:8080/api/auth/login \
      -H "Content-Type: application/json" \
      -d '{"email":"demo@quiz.com","senha":"123456"}'
 ```
-
-Se o `curl` não conseguir conectar, a API não está rodando ou está em outra porta. A porta padrão é a 8080. Se a API não chegar a subir e o log citar a conexão com o banco, o PostgreSQL não está rodando ou não aceitou o usuário e a senha.
-
-### 7.4 Testes do back-end
-
-```bash
-cd backend
-./mvnw test
-```
-
-Os testes usam o perfil `test` (`src/test/resources/application-test.yml`) e o banco `quiz_test` criado em 7.1, então o PostgreSQL precisa estar rodando. Para usar outro endereço, defina `TEST_DB_URL`; o usuário e a senha vêm das mesmas variáveis `DB_USER` e `DB_PASSWORD`.
-
-Os testes cobrem:
-
-- a pontuação, a máquina de estados e as regras de tempo da sala, incluindo a sala sendo conduzida pelo relógio do início ao fim (testes unitários);
-- o JWT (token válido, expirado, adulterado e segredo fraco), a criptografia do segredo (o valor gravado não revela o conteúdo, cada criptografia usa um IV novo, um valor alterado ou uma chave mestra diferente são recusados) e a geração do segredo na primeira inicialização, com reaproveitamento nas seguintes, além da ausência da conta de demonstração fora do perfil `dev`;
-- uma partida completa pela API com dois jogadores, verificando respostas duplicadas, vazamento da resposta correta e o avanço automático entre as perguntas;
-- com o relógio controlado pelo teste, o tempo restante, a pontuação proporcional ao tempo, a resposta fora do prazo, o anfitrião encerrando uma pergunta (inclusive uma que já tinha encerrado) e o intervalo levando à próxima etapa.
-
-### 7.5 App Android
-
-1. No Android Studio, use File › Open e selecione a pasta `android/`. Aguarde o Gradle sincronizar; na primeira vez, ele baixa o Gradle e as dependências.
-2. Se ainda não houver um emulador, crie um em Device Manager, com uma imagem do Android 7.0 (API 24) ou mais recente.
-3. Com a API rodando, escolha o emulador na barra superior e clique em Run.
-
-O app usa `http://10.0.2.2:8080/`, que é o endereço do computador visto de dentro do emulador.
-
-Para usar um celular físico, ele precisa estar na mesma rede Wi-Fi que o computador. Descubra o IP do computador nessa rede (no Windows, com `ipconfig`; no Linux e no macOS, com `ip addr` ou `ifconfig`), troque o endereço em `android/gradle.properties` e rode o app de novo:
-
-```properties
-apiBaseUrl=http://192.168.0.10:8080/
-```
-
-Se o celular não conseguir conectar, verifique se o firewall do computador libera a porta 8080 para a rede local.
-
-HTTP sem criptografia só é permitido no build de debug (veja `app/src/debug/res/xml/network_security_config.xml`). O build de release aceita apenas HTTPS.
-
-Para gerar o APK pela linha de comando, rode `cd android && ./gradlew assembleDebug` (no Windows, `gradlew.bat assembleDebug`). O Gradle Wrapper baixa a versão certa do Gradle na primeira execução; é preciso ter o Android SDK instalado (o Android Studio já instala) e a variável `ANDROID_HOME` ou o arquivo `local.properties` apontando para ele.
-
-Os testes do app (`./gradlew test`) cobrem a validação dos formulários e os cálculos de tempo.
