@@ -7,7 +7,7 @@
 
 ## 1. Introdução
 
-Este trabalho apresenta o desenvolvimento de um jogo de perguntas e respostas multiplayer em tempo real. Um anfitrião cria quizzes e abre uma sala; os jogadores entram pelo celular usando um código curto e respondem às perguntas ao mesmo tempo. Quem acerta mais rápido ganha mais pontos, e o ranking é atualizado a cada pergunta.
+Este trabalho apresenta o desenvolvimento de um jogo de perguntas e respostas multiplayer em tempo real. Um anfitrião cria quizzes e abre uma sala. Os jogadores entram pelo celular usando um código curto e respondem às perguntas ao mesmo tempo. Quem acerta mais rápido ganha mais pontos, e o ranking é atualizado a cada pergunta.
 
 O sistema é composto por duas partes que se comunicam por HTTP com JSON:
 
@@ -49,9 +49,9 @@ O sistema é composto por duas partes que se comunicam por HTTP com JSON:
 
 ## 5. Arquitetura
 
-O **servidor é a fonte da verdade**: ele decide qual pergunta está ativa, quanto tempo falta, se a resposta chegou no prazo e quanto ela vale. O aplicativo apenas exibe o estado recebido e envia as ações do usuário. Essa escolha evita trapaças e problemas causados por relógios diferentes entre os celulares.
+O **servidor** decide qual pergunta está ativa, quanto tempo falta, se a resposta chegou no prazo e quanto ela vale. O aplicativo apenas exibe o estado recebido e envia as ações do usuário. Essa escolha evita trapaças e problemas causados por relógios diferentes entre os celulares.
 
-**Back-end.** Segue a divisão em camadas `controller → service → repository`. Os controllers apenas recebem e devolvem DTOs; as regras de negócio ficam nos serviços e na entidade `Sala`, que controla os estados da partida (aguardando jogadores, pergunta ativa, resultado da pergunta e finalizada).
+**Back-end.** Segue a divisão em camadas `controller → service → repository`. Os controllers apenas recebem e devolvem DTOs. As regras de negócio ficam nos serviços e na entidade `Sala`, que controla os estados da partida (aguardando jogadores, pergunta ativa, resultado da pergunta e finalizada).
 
 **Aplicativo.** Segue o padrão MVVM: cada tela tem uma Activity, responsável apenas pela interface, e um ViewModel, que guarda o estado e sobrevive à rotação da tela. Os repositórios fazem as chamadas à API pelo Retrofit.
 
@@ -122,6 +122,11 @@ Para usar um celular físico, conecte-o à mesma rede Wi-Fi do computador e alte
 
 ```properties
 apiBaseUrl=http://<IP-do-computador>:8080/
+```
+
+Ou utilize um cabo para conectar o celular físico ao computador, podendo manter o endereço da API em `android/gradle.properties`:
+```properties
+apiBaseUrl=http://<IP-localhost>:8080/
 ```
 
 ## 9. Considerações finais
